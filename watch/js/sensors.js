@@ -84,6 +84,16 @@ export class MotionWatcher {
       if (m > 0) tilted = (Math.acos(Math.max(-1, Math.min(1, dot / m))) * 180) / Math.PI > TILT_DEG;
     }
 
+    // phone was put back in a new resting position: re-learn instead of firing forever
+    if (tilted && !spike) {
+      if (this.tiltQuietSince == null) this.tiltQuietSince = now;
+      if (now - this.tiltQuietSince > 15000) {
+        this.rebaseline();
+        this.tiltQuietSince = null;
+        tilted = false;
+      }
+    } else this.tiltQuietSince = null;
+
     if (spike) this.spikes.push(now);
     this.spikes = this.spikes.filter((t) => now - t < 1000);
     if ((this.spikes.length >= 2 || tilted) && now - this.lastPickupAt > PICKUP_COOLDOWN_MS) {
@@ -101,6 +111,7 @@ export class MotionWatcher {
   rebaseline() {
     this.baseline = null;
     this.restSamples = [];
+    this.tiltQuietSince = null;
   }
 }
 

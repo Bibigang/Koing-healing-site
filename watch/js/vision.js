@@ -32,8 +32,9 @@ export class FaceWatcher {
   /**
    * @param {{video?: HTMLVideoElement, canvas?: HTMLCanvasElement}} opts
    */
-  constructor({ video = null, canvas = null } = {}) {
+  constructor({ video = null, canvas = null, mirror = true } = {}) {
     this.video = video;
+    this.mirror = mirror; // the preview <video> is CSS-mirrored; mirror the box to match
     this.canvas = canvas; // optional overlay canvas for the face box
     this.mode = 'none'; // 'model' | 'fallback' | 'none'
     this.landmarker = null;
@@ -226,7 +227,7 @@ export class FaceWatcher {
       if (p.x > maxX) maxX = p.x;
       if (p.y > maxY) maxY = p.y;
     }
-    const x = ox + minX * dw;
+    const x = this.mirror ? w - (ox + maxX * dw) : ox + minX * dw;
     const y = oy + minY * dh;
     const bw = (maxX - minX) * dw;
     const bh = (maxY - minY) * dh;

@@ -259,10 +259,10 @@ body[data-mode="practice"] .only-study { display: none !important; }
 .bar::before {
   content: "";
   display: block;
-  height: max(6px, calc(var(--h) * (100% - 24px)));
+  height: max(5px, calc(min(var(--h), 1) * (100% - 24px)));
   border-radius: 8px;
   background: var(--accent);
-  opacity: .82;
+  opacity: calc(.3 + min(var(--h), 1) * .7);
   transition: height .6s var(--ease);
 }
 .bar span {
@@ -392,8 +392,8 @@ body[data-mode="practice"] .only-study { display: none !important; }
 
 .mic-stage {
   --level: 0;
-  display: flex; flex-direction: column; align-items: center; gap: 22px;
-  padding: 26px 0 10px;
+  display: flex; flex-direction: column; align-items: center; gap: 26px;
+  padding: 7vh 0 12px;
 }
 .mic-meter {
   position: relative;
@@ -547,7 +547,7 @@ body[data-mode="practice"] .only-study { display: none !important; }
   transition: color .6s, opacity .6s;
   white-space: nowrap;
 }
-#screen-session:has(#session-state[data-state="focus"]) .session-timer { color: #cfd6cc; }
+#screen-session:has(#session-state[data-state="focus"]) .session-timer { color: #c3cbc0; }
 #screen-session:has(#session-state:is([data-state="away"],[data-state="phone"],[data-state="drowsy"],[data-state="paused"],[data-state="idle"])) .session-timer { opacity: .5; }
 
 .session-goal {
@@ -716,7 +716,7 @@ body[data-mode="practice"] .only-study { display: none !important; }
   background: var(--paper-2); border-radius: var(--r-pill); padding: 1px 9px;
 }
 .h-focus { grid-area: focus; justify-self: end; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.h-percent { grid-area: percent; justify-self: end; font-size: 13px; font-weight: 600; color: var(--st-focus); font-variant-numeric: tabular-nums; }
+.h-percent { grid-area: percent; justify-self: end; font-size: 13px; font-weight: 700; color: #2c7453; font-variant-numeric: tabular-nums; }
 
 /* ==========================================================================
    Global: toast & alert
@@ -724,8 +724,8 @@ body[data-mode="practice"] .only-study { display: none !important; }
 #toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--safe-b) + 96px);
-  transform: translate(-50%, 16px);
+  top: calc(var(--safe-t) + 16px);
+  transform: translate(-50%, -16px);
   max-width: min(88vw, 400px);
   padding: 12px 18px;
   border-radius: var(--r-md);
