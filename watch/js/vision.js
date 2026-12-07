@@ -23,11 +23,12 @@ const SLEEPY_BLINK = 0.4; // a weaker blink score that still escalates the drows
 const HEAD_DOWN_DELTA = 0.16; // nose-position ratio above baseline that counts as "head dropped"
 const FALLBACK_MOTION_WINDOW_MS = 15000;
 const FALLBACK_MOTION_THRESHOLD = 5; // mean abs luma diff (0..255) on a 32x24 frame
-const MOTION_TRIGGER = 3.5; // mean-removed luma diff tick→tick that wakes the detector
-const DRIFT_TRIGGER = 7; // mean-removed luma diff vs. the frame of the last inference
+const MOTION_TRIGGER = 6; // mean-removed luma diff tick→tick that wakes the detector
+const DRIFT_TRIGGER = 9; // mean-removed luma diff vs. the frame of the last inference
 const ESCALATE_MS = 12000; // keep drowsiness checks at full cadence this long after a sleepy sign
 const RECENT_CHANGE_MS = 3000; // after a change, stay at the fast cadence this long
-const DETECT_MIN_CONF = 0.45;
+const DETECT_MIN_CONF = 0.5;
+const RECHECK_MS = 3000; // landmarker double-check of a detector flip: at most this often
 const SMALL_W = 32;
 const SMALL_H = 24;
 
@@ -51,8 +52,10 @@ export const POWER_PROFILES = {
     blackout: false,
     practiceMs: 500,
   },
+  // 480x360, not 320x240: in Chrome's own rescaler 640→320 dropped BlazeFace
+  // confidence below threshold on ~30% of frames in our tests (see docs/POWER.md).
   balanced: {
-    capture: { width: 320, height: 240, fps: 5 },
+    capture: { width: 480, height: 360, fps: 5 },
     stableMs: 1000,
     activeMs: 500,
     confirmMs: 4000,
@@ -61,7 +64,7 @@ export const POWER_PROFILES = {
     practiceMs: 1000,
   },
   saver: {
-    capture: { width: 320, height: 240, fps: 5 },
+    capture: { width: 480, height: 360, fps: 2 },
     stableMs: 2000,
     activeMs: 1000,
     confirmMs: 8000,
@@ -434,14 +437,22 @@ export class FaceWatcher {
         } else if (needPresence) {
           r = this._runDetector(now);
           obs.tier = 'detector';
-          // BlazeFace can drop a face that's tilted down at a desk; the landmarker
-          // tracks from its last result, so ask it before declaring absence.
-          if (!r.present && this.present && lmReady) {
-            r = this._runLandmarker(now, obs);
-            obs.tier = 'landmarker';
+          // Any presence flip from the cheap detector is double-checked by the
+          // landmarker: BlazeFace can drop a face tilted down at a desk (the
+          // landmarker tracks from its last result), and it can see a "face" in
+          // round patterns that the landmarker rejects.
+          if (r.present !== this.present && this.present != null && lmReady && !this.eager) {
+            if (now - this.lastLmAt >= RECHECK_MS) {
+              r = this._runLandmarker(now, obs);
+              obs.tier = 'landmarker';
+            } else {
+              r = { present: this.present, box: null, unconfirmed: true }; // re-check on a later tick
+            }
           }
         }
-        if (r) {
+        if (r && r.unconfirmed) {
+          this.lastChangeAt = now; // keep the fast cadence until the landmarker can confirm
+        } else if (r) {
           if (r.present !== this.present) this.presentChangedAt = now;
           this.present = r.present;
           this.lastInferAt = now;
@@ -471,6 +482,9 @@ export class FaceWatcher {
   nextDelay(now = performance.now()) {
     const P = this.profile;
     if (this.mode !== 'model') return Math.max(P.activeMs, 1000);
+    // nobody there: a moving background (TV, fan, pet) shouldn't keep us at full
+    // cadence; a person coming back is still caught within stableMs.
+    if (this.present === false && now - this.presentChangedAt >= RECENT_CHANGE_MS) return P.stableMs;
     const busy =
       this.present == null ||
       now < this.escalateUntil ||
