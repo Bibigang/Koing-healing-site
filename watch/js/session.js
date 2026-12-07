@@ -4,7 +4,8 @@ import { newId } from './store.js';
 
 const SEC = 1000;
 export const RULES = {
-  awayAfterMs: 10 * SEC, // study: no face for >10s
+  awayAfterMs: 20 * SEC, // study: no face AND no movement for >20s
+  awayMaxNoFaceMs: 90 * SEC, // ...but movement alone (fan, TV, pet) can't hold presence longer than this
   drowsyEyesMs: 4 * SEC, // eyes closed (blink>0.6) or headDown + blink>0.4, sustained
   drowsyHeadMs: 8 * SEC, // head down alone, sustained
   drowsyClearMs: 1 * SEC, // a sleepy signal must be gone this long to reset its timer
@@ -15,7 +16,7 @@ export const RULES = {
   idleWarnMs: { normal: 60 * SEC, hard: 30 * SEC },
   hardDrowsyRepeatMs: 10 * SEC,
   warnCooldownMs: 20 * SEC, // same warning not repeated within 20s (except hard drowsy)
-  streakBreakAfterMs: 5 * 60 * SEC, // hard: away/leftApp >5min breaks the streak
+  streakBreakAfterMs: 5 * 60 * SEC, // hard: away >5min breaks the streak (leaving the app / screen lock never does)
   minEventMs: 3 * SEC,
 };
 
@@ -56,6 +57,8 @@ export class FocusSession {
     this.events = [];
     this.curSeg = { state: 'focus', startMs: 0 };
     this.lastFaceAt = now;
+    this.lastSeenAt = now;
+    this.recordOnly = false;
     this.lastActiveAt = now;
     this.eyesSince = null;
     this.eyesClearSince = null;
@@ -133,10 +136,12 @@ export class FocusSession {
   /** Raw (pre-debounce) state + when its evidence started. Priority paused>phone>away>drowsy>idle>focus. */
   _raw(now) {
     if (this.paused) return { state: 'paused', since: now };
-    if (this.hidden) return { state: 'phone', since: now };
+    if (this.hidden) return { state: 'paused', since: now };
     if (this.mode === 'study') {
       if (now < this.phoneUntil) return { state: 'phone', since: this.phoneSince ?? now };
-      if (now - this.lastFaceAt > RULES.awayAfterMs) return { state: 'away', since: this.lastFaceAt };
+      const noSign = now - this.lastSeenAt > RULES.awayAfterMs;
+      const noFaceLong = now - this.lastFaceAt > RULES.awayMaxNoFaceMs;
+      if (noSign || noFaceLong) return { state: 'away', since: noSign ? this.lastSeenAt : this.lastFaceAt };
       const d = this._drowsyStart(now);
       if (d != null) return { state: 'drowsy', since: d };
       return { state: 'focus', since: now };
@@ -167,11 +172,12 @@ export class FocusSession {
   }
 
   _checkWarnings(now) {
-    if (this.strict === 'mild' || this.paused || this.hidden) return;
+    // mild, paused, hidden, or the crude motion fallback (too error-prone to scold anyone): record only
+    if (this.strict === 'mild' || this.paused || this.hidden || this.recordOnly) return;
     const hard = this.strict === 'hard';
     const s = this.state;
     if (s === 'away') {
-      const absent = now - this.lastFaceAt;
+      const absent = now - this.stateSince; // back-dated to when the person was last seen
       if (!this.episodeWarned && absent >= RULES.awayWarnMs) {
         this.episodeWarned = true;
         this._warn('away', 'overlay', now);
@@ -232,6 +238,8 @@ export class FocusSession {
     this._advance(now);
     if (obs && !this.paused && !this.hidden) {
       if (this.mode === 'study') {
+        this.recordOnly = obs.mode === 'fallback';
+        if (obs.facePresent || obs.moving) this.lastSeenAt = now;
         if (obs.facePresent) {
           this.lastFaceAt = now;
           const blink = typeof obs.blink === 'number' ? obs.blink : obs.eyesClosed ? 1 : 0;
@@ -261,7 +269,11 @@ export class FocusSession {
     this._evaluate(now);
   }
 
-  /** App hidden / visible. Hidden time counts as "phone" (event type leftApp), recorded on return. */
+  /**
+   * App hidden / visible. The web can't tell "switched to another app" from "the screen
+   * auto-locked", so hidden time is an automatic pause (excluded from total, never breaks
+   * the streak) and logged as a leftApp event so the report still shows it.
+   */
   setHidden(hidden) {
     if (!this.started || this.ended) return;
     const now = this.clock();
@@ -269,18 +281,18 @@ export class FocusSession {
     if (hidden && !this.hidden) {
       this.hidden = true;
       this.hiddenSince = now;
-      if (!this.paused) this._setState('phone', now, { episodeType: 'leftApp' });
+      if (!this.paused) this._setState('paused', now, { episodeType: 'leftApp' });
     } else if (!hidden && this.hidden) {
       this.hidden = false;
       const awayMs = now - this.hiddenSince;
       this.hiddenSince = null;
       this.lastFaceAt = now; // fresh grace periods after returning
+      this.lastSeenAt = now;
       this.lastActiveAt = now;
       this._resetSleepy();
-      if (this.state === 'phone') {
+      if (!this.paused && this.state === 'paused') {
         this._setState('focus', now); // closes the leftApp episode with its true duration
-        if (this.strict === 'hard' && !this.streakBroken && awayMs > RULES.streakBreakAfterMs) this._breakStreak();
-        if (this.strict !== 'mild' && awayMs >= 2000) this._warn('leftApp', this.strict === 'hard' ? 'overlay' : 'toast', now);
+        if (this.strict !== 'mild' && awayMs >= 2000) this._warn('leftApp', 'toast', now);
       }
     }
   }
@@ -299,10 +311,12 @@ export class FocusSession {
     this._advance(now);
     this.paused = false;
     this.lastFaceAt = now;
+    this.lastSeenAt = now;
     this.lastActiveAt = now;
     this._resetSleepy();
     this.phoneUntil = -Infinity;
-    this._setState(this.hidden ? 'phone' : 'focus', now, this.hidden ? { episodeType: 'leftApp' } : {});
+    if (this.hidden) this.episodeType = 'leftApp'; // stay paused until visible again
+    else this._setState('focus', now);
   }
 
   togglePause() {
@@ -333,9 +347,26 @@ export class FocusSession {
     if (off > this.curSeg.startMs) this.segments.push({ state: this.state, startMs: this.curSeg.startMs, endMs: off });
     if (NON_FOCUS.has(this.state)) this._recordEvent(this.episodeType || this.state, this.stateSince, now);
     this.ended = true;
+    this.result = this._build(now, this.segments, this.events);
+    return this.result;
+  }
+
+  /** Non-destructive copy of the session so far (crash recovery autosave). */
+  draft() {
+    if (!this.started || this.ended) return null;
+    const now = this.clock();
+    this._advance(now);
+    const off = this._offset(now);
+    const segs = off > this.curSeg.startMs ? [...this.segments, { state: this.state, startMs: this.curSeg.startMs, endMs: off }] : this.segments;
+    const events = [...this.events];
+    if (NON_FOCUS.has(this.state) && now - this.stateSince >= RULES.minEventMs) events.push({ type: this.episodeType || this.state, at: this.stateSince, durMs: now - this.stateSince });
+    return { ...this._build(now, segs, events), draft: true };
+  }
+
+  _build(now, segments, events) {
     const focusMs = Math.round(this.focusMs);
     const totalMs = Math.round(this.totalMs);
-    this.result = {
+    return {
       id: this.id,
       mode: this.mode,
       strict: this.strict,
@@ -346,10 +377,9 @@ export class FocusSession {
       totalMs,
       percent: totalMs > 0 ? Math.round((focusMs / totalMs) * 100) : 0,
       streakBroken: this.streakBroken,
-      segments: mergeSegments(this.segments).map((s) => ({ state: s.state, startMs: Math.round(s.startMs), endMs: Math.round(s.endMs) })),
-      events: this.events.map((e) => ({ type: e.type, at: Math.round(e.at), durMs: Math.round(e.durMs) })),
+      segments: mergeSegments(segments).map((s) => ({ state: s.state, startMs: Math.round(s.startMs), endMs: Math.round(s.endMs) })),
+      events: events.map((e) => ({ type: e.type, at: Math.round(e.at), durMs: Math.round(e.durMs) })),
     };
-    return this.result;
   }
 }
 

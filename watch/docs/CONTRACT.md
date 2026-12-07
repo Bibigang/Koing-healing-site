@@ -13,7 +13,7 @@ Korean UI. Mobile-first portrait (360–430px wide), must also not break on desk
 - Vision: MediaPipe Tasks Vision FaceLandmarker via CDN
   `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14` (wasm from `/wasm`),
   model `https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task`.
-  Analyze ~2 fps to save battery. If model fails to load → fallback: presence via simple frame-difference + skin-ish brightness; never crash.
+  Analysis cadence is adaptive per power profile (see POWER.md). If model fails to load → fallback: presence via simple frame-difference + skin-ish brightness; never crash.
 - Audio: Web Audio AnalyserNode; RMS + spectral flatness heuristic. No ML model for MVP.
 
 ## File ownership (only edit your own files)

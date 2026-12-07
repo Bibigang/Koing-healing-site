@@ -402,7 +402,7 @@ export class FaceWatcher {
    */
   analyze(now = performance.now()) {
     const obs = {
-      facePresent: false, eyesClosed: false, blink: 0, headDown: false, brightness: 0, motion: 0,
+      facePresent: false, eyesClosed: false, blink: 0, headDown: false, brightness: 0, motion: 0, moving: false,
       mode: this.mode, ready: false, tier: 'none',
     };
     if (!this._videoReady()) {
@@ -416,7 +416,8 @@ export class FaceWatcher {
     obs.brightness = frame.brightness;
     obs.motion = frame.motion;
     obs.drift = frame.drift;
-    if (frame.motion > FALLBACK_MOTION_THRESHOLD) this.lastMotionAt = now;
+    obs.moving = frame.motion > FALLBACK_MOTION_THRESHOLD;
+    if (obs.moving) this.lastMotionAt = now;
     const changed = frame.motion > MOTION_TRIGGER || frame.drift > DRIFT_TRIGGER;
     if (changed) this.lastChangeAt = now;
 

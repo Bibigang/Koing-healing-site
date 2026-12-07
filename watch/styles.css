@@ -218,6 +218,28 @@ body[data-mode="practice"] .only-study { display: none !important; }
   height: 140px;
 }
 .week-chart:empty { border-bottom: 1.5px solid var(--rule); height: 96px; }
+.week-chart.is-empty { position: relative; }
+.week-chart.is-empty::after {
+  content: "첫 세션을 마치면 여기에 요일별 집중 시간이 쌓여요";
+  position: absolute; left: 0; right: 0; top: 34%;
+  text-align: center; font-size: 13px; color: var(--ink-3);
+}
+
+.placement {
+  list-style: none; margin: 18px 0 0; padding: 0;
+  border-top: 1.5px solid var(--rule);
+}
+.placement li {
+  font-size: 13px; line-height: 1.55; color: var(--ink-2);
+  padding: 9px 0 9px 16px; position: relative;
+  border-bottom: 1px solid var(--rule);
+}
+.placement li::before {
+  content: ""; position: absolute; left: 2px; top: 17px;
+  width: 6px; height: 6px; border-radius: 1px; background: var(--hl);
+}
+body[data-mode="practice"] .placement .only-study,
+body:not([data-mode="practice"]) .placement .only-practice { display: none; }
 .bar {
   --h: 0;
   flex: 1;

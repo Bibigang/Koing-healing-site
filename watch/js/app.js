@@ -87,12 +87,21 @@ function toast(msg, ms = 2600) {
   }, ms);
 }
 
+function clearToast() {
+  const t = el('toast');
+  if (!t) return;
+  clearTimeout(toastTimer);
+  t.classList.remove('show', 'active');
+  t.textContent = '';
+}
+
 const ALERT_FALLBACK = {
   away: '자리로 돌아와 주세요',
   drowsy: '졸린가요? 기지개 한 번 켜 볼까요?',
   phone: '폰을 내려놓아 주세요',
   leftApp: '다른 앱에 다녀온 시간은 빼고 셌어요.',
   idle: '소리가 멈췄어요. 다시 연주해 볼까요?',
+  mediaLost: '화면이 잠기면서 카메라·마이크가 꺼졌어요. 돌아왔어요를 누르면 다시 켤게요.',
 };
 function alertText(type) {
   return COPY.alert?.[type] || ALERT_FALLBACK[type] || ALERT_FALLBACK.away;
@@ -130,6 +139,7 @@ function show(id) {
   const prev = currentScreen;
   $$('.screen').forEach((s) => s.classList.toggle('active', s === target));
   currentScreen = id;
+  if (prev !== id) clearToast(); // a session toast shouldn't follow you onto the report
   window.scrollTo(0, 0);
   if (prev === 'screen-setup' && id !== 'screen-setup' && id !== 'screen-session') teardownMedia();
 }
@@ -216,6 +226,7 @@ function renderHome() {
     const days = lastNDays(7, sessions);
     const max = Math.max(settings.goalMin * 60000, ...days.map((d) => d.focusMs), 1);
     chart.textContent = '';
+    chart.classList.toggle('is-empty', days.every((d) => d.focusMs === 0));
     days.forEach((d, i) => {
       const bar = document.createElement('div');
       bar.className = 'bar';
@@ -496,7 +507,10 @@ let demoPickupDone = -1;
 function startSession() {
   if (session) return;
   // user-gesture-bound calls first (iOS permission prompts / audio unlock)
-  const motionPerm = settings.mode === 'study' ? requestMotionPermission() : Promise.resolve(false);
+  // Phone pick-up detection is opt-in: leaving the app is already caught, and the motion
+  // sensor adds false alarms plus an extra iOS permission prompt.
+  const usePickup = settings.mode === 'study' && settings.pickup === true;
+  const motionPerm = usePickup ? requestMotionPermission() : Promise.resolve(false);
   unlockAudio();
   sound?.resume();
   wakeLock.acquire();
@@ -534,7 +548,7 @@ function startSession() {
   setPauseButton(false);
   session.start();
 
-  if (settings.mode === 'study') {
+  if (usePickup) {
     motion = new MotionWatcher();
     motionPerm.then((ok) => {
       if (ok && session && motion) motion.start((info) => session?.pickup(info));
@@ -542,7 +556,11 @@ function startSession() {
   }
   unsubVisibility = onVisibilityChange((hidden) => {
     session?.setHidden(hidden);
-    if (!hidden) updateSessionUI();
+    if (hidden) saveDraft();
+    else {
+      updateSessionUI();
+      recoverMedia();
+    }
   });
 
   show('screen-session');
@@ -554,6 +572,76 @@ function startSession() {
   blackout.arm();
   sessionTimer = setTimeout(sessionTick, TICK_MS);
   uiTimer = setInterval(uiTick, UI_TICK_MS);
+  draftTimer = setInterval(saveDraft, DRAFT_EVERY_MS);
+}
+
+/* Crash recovery: the running session is autosaved; if the page dies (tab killed,
+ * phone rebooted) it is filed as a finished session on the next launch. */
+const DRAFT_KEY = 'jkb.draft';
+const DRAFT_EVERY_MS = 30000;
+let draftTimer = null;
+function saveDraft() {
+  if (!session) return;
+  try {
+    const d = session.draft();
+    if (d && d.totalMs >= 1000) localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
+  } catch {
+    /* storage full / unavailable: nothing to do */
+  }
+}
+function clearDraft() {
+  try {
+    localStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+function recoverDraft() {
+  let d = null;
+  try {
+    d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null');
+  } catch {
+    d = null;
+  }
+  clearDraft();
+  if (!d || !d.id || !(d.totalMs >= 1000)) return;
+  if (loadSessions().some((x) => x.id === d.id)) return;
+  delete d.draft;
+  if (saveSession(d)) toast('지난번에 중간에 끊긴 세션을 거기까지 저장해 뒀어요.', 4000);
+}
+
+/* A locked screen (or iOS backgrounding) can end the camera/mic tracks. When we come
+ * back, restart capture instead of silently counting a black frame as "away". */
+let recovering = false;
+async function recoverMedia() {
+  if (DEMO || !session || recovering) return;
+  const dead = !stream || stream.getTracks().every((t) => t.readyState === 'ended');
+  if (!dead) return;
+  recovering = true;
+  try {
+    const md = navigator.mediaDevices;
+    if (settings.mode === 'study') {
+      const s = await md.getUserMedia({ video: videoConstraints(powerProfile), audio: false });
+      if (!session) return s.getTracks().forEach((t) => t.stop());
+      stream = s;
+      const sv = el('session-video');
+      await attachVideo(sv, s);
+      face?.setVideo(sv);
+    } else {
+      const s = await md.getUserMedia(AUDIO_CONSTRAINTS);
+      if (!session) return s.getTracks().forEach((t) => t.stop());
+      stream = s;
+      sound?.stop();
+      sound = new SoundWatcher();
+      await sound.start(s);
+    }
+    toast('카메라·마이크를 다시 켰어요.', 2200);
+  } catch (e) {
+    console.warn('[app] media recovery failed', e);
+    showAlert('mediaLost');
+  } finally {
+    recovering = false;
+  }
 }
 
 /** Delay until the next sensing tick: adaptive in study mode (see vision.js). */
@@ -828,6 +916,8 @@ function finishSession() {
   sessionTimer = null;
   clearInterval(uiTimer);
   uiTimer = null;
+  clearInterval(draftTimer);
+  draftTimer = null;
   blackout.disarm();
   const result = session.end();
   session = null;
@@ -838,6 +928,7 @@ function finishSession() {
   wakeLock.release();
   hideAlert();
   teardownMedia();
+  clearDraft();
   if (result && result.totalMs >= 1000) {
     if (!saveSession(result)) toast('저장 공간이 부족해 기록을 저장하지 못했어요.', 3500);
   }
@@ -1006,20 +1097,22 @@ on('btn-setup-go', 'click', () => {
 
 on('btn-session-pause', 'click', togglePause);
 on('btn-session-end', 'click', endSession);
-on('btn-alert-dismiss', 'click', hideAlert);
+on('btn-alert-dismiss', 'click', () => {
+  const wasMediaLost = el('alert-overlay')?.dataset.type === 'mediaLost';
+  hideAlert();
+  if (wasMediaLost) recoverMedia();
+});
 
 on('btn-report-share', 'click', shareReport);
 on('btn-report-done', 'click', goHome);
 
-// Closing the tab mid-session: keep what was recorded.
+// Page going away mid-session: autosave. If it comes back from the back/forward cache the
+// session simply continues; if it is really gone, recoverDraft() files it on next launch.
 window.addEventListener('pagehide', () => {
-  if (session) {
-    const r = finishSession();
-    if (r) renderReport(r);
-    $$('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-report'));
-    currentScreen = 'screen-report';
-  } else teardownMedia();
+  if (session) saveDraft();
+  else teardownMedia();
 });
+recoverDraft();
 
 window.addEventListener('error', (e) => console.error('[app] error', e.message));
 window.addEventListener('unhandledrejection', (e) => console.warn('[app] unhandled', e.reason));
