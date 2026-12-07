@@ -6,7 +6,7 @@ const WASM_URL = `${TASKS_VISION}/wasm`;
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
-const EYES_CLOSED_THRESHOLD = 0.55;
+const EYES_CLOSED_THRESHOLD = 0.6; // planner spec: eyeBlink avg > 0.6
 const HEAD_DOWN_DELTA = 0.16; // nose-position ratio above baseline that counts as "head dropped"
 const FALLBACK_MOTION_WINDOW_MS = 15000;
 const FALLBACK_MOTION_THRESHOLD = 5; // mean abs luma diff (0..255) on a 32x24 frame
@@ -140,7 +140,7 @@ export class FaceWatcher {
    * @returns {{facePresent:boolean, eyesClosed:boolean, headDown:boolean, brightness:number, motion:number, mode:string, ready:boolean}}
    */
   analyze(now = performance.now()) {
-    const obs = { facePresent: false, eyesClosed: false, headDown: false, brightness: 0, motion: 0, mode: this.mode, ready: false };
+    const obs = { facePresent: false, eyesClosed: false, blink: 0, headDown: false, brightness: 0, motion: 0, mode: this.mode, ready: false };
     if (!this._videoReady()) {
       this.lastObs = obs;
       return obs;
@@ -164,6 +164,7 @@ export class FaceWatcher {
           const blink = (get('eyeBlinkLeft') + get('eyeBlinkRight')) / 2;
           const lookDown = (get('eyeLookDownLeft') + get('eyeLookDownRight')) / 2;
           // Looking down at a book lowers the lids; only treat as closed if clearly shut.
+          obs.blink = blink;
           obs.eyesClosed = blink > EYES_CLOSED_THRESHOLD && !(lookDown > 0.6 && blink < 0.8);
           const top = lms[LM_FOREHEAD];
           const nose = lms[LM_NOSE_TIP];

@@ -1,10 +1,11 @@
 // sensors.js — phone pick-up (devicemotion), app visibility, wake lock, vibrate/beep.
 
 /* ---------------- Motion / pick-up ---------------- */
-const PICKUP_DELTA = 3.5; // m/s^2 jump between successive samples
-const PICKUP_ROTATION = 90; // deg/s
-const TILT_DEG = 30; // gravity direction change vs. resting baseline
-const PICKUP_COOLDOWN_MS = 1500;
+const MOVE_ACCEL = 2.5; // m/s^2, linear acceleration (gravity removed)
+const MOVE_ROTATION = 60; // deg/s
+const SUSTAIN_MS = 3000; // movement must last 3s (a single bump of the desk is ignored)
+const GAP_MS = 600; // a pause longer than this ends a movement run
+const REFIRE_MS = 1500; // while still moving, re-report so "phone" state is held
 
 /** Must be called from a user gesture on iOS. Resolves true if motion events are allowed. */
 export async function requestMotionPermission() {
@@ -24,14 +25,13 @@ export async function requestMotionPermission() {
 export class MotionWatcher {
   constructor() {
     this.onPickup = null;
-    this.prev = null;
-    this.baseline = null; // resting gravity vector
-    this.restSamples = [];
-    this.lastPickupAt = -Infinity;
-    this.spikes = []; // timestamps of recent spikes
     this.supported = 'DeviceMotionEvent' in window;
-    this._handler = (e) => this._onMotion(e);
     this.running = false;
+    this.moveStart = null; // performance.now() when the current movement run began
+    this.lastMoveAt = -Infinity;
+    this.lastFireAt = -Infinity;
+    this.prevG = null; // for devices without gravity-free acceleration
+    this._handler = (e) => this._onMotion(e);
   }
 
   start(onPickup) {
@@ -44,74 +44,44 @@ export class MotionWatcher {
   stop() {
     window.removeEventListener('devicemotion', this._handler);
     this.running = false;
-    this.prev = null;
-    this.baseline = null;
-    this.restSamples = [];
+    this.moveStart = null;
+    this.prevG = null;
+  }
+
+  _linearAccel(e) {
+    const a = e.acceleration;
+    if (a && a.x != null) return Math.hypot(a.x, a.y || 0, a.z || 0);
+    // fallback: change of gravity-included acceleration between samples
+    const g = e.accelerationIncludingGravity;
+    if (!g || g.x == null) return 0;
+    const v = { x: g.x, y: g.y || 0, z: g.z || 0 };
+    const d = this.prevG ? Math.hypot(v.x - this.prevG.x, v.y - this.prevG.y, v.z - this.prevG.z) : 0;
+    this.prevG = v;
+    return d;
   }
 
   _onMotion(e) {
-    const g = e.accelerationIncludingGravity;
-    if (!g || g.x == null) return;
     const now = performance.now();
-    const v = { x: g.x, y: g.y, z: g.z };
+    const acc = this._linearAccel(e);
     const r = e.rotationRate;
     const rot = r ? Math.hypot(r.alpha || 0, r.beta || 0, r.gamma || 0) : 0;
-    let spike = false;
-    if (this.prev) {
-      const d = Math.hypot(v.x - this.prev.x, v.y - this.prev.y, v.z - this.prev.z);
-      if (d > PICKUP_DELTA) spike = true;
+    const moving = acc > MOVE_ACCEL || rot > MOVE_ROTATION;
+    if (moving) {
+      if (this.moveStart == null || now - this.lastMoveAt > GAP_MS) this.moveStart = now;
+      this.lastMoveAt = now;
+    } else if (this.moveStart != null && now - this.lastMoveAt > GAP_MS) {
+      this.moveStart = null;
     }
-    if (rot > PICKUP_ROTATION) spike = true;
-    this.prev = v;
-
-    // learn the resting orientation once the phone is still for ~1s
-    if (!this.baseline) {
-      if (!spike) {
-        this.restSamples.push(v);
-        if (this.restSamples.length >= 30) {
-          const n = this.restSamples.length;
-          this.baseline = this.restSamples.reduce((a, s) => ({ x: a.x + s.x / n, y: a.y + s.y / n, z: a.z + s.z / n }), { x: 0, y: 0, z: 0 });
-          this.restSamples = [];
-        }
-      } else this.restSamples = [];
-    }
-
-    let tilted = false;
-    if (this.baseline) {
-      const b = this.baseline;
-      const dot = b.x * v.x + b.y * v.y + b.z * v.z;
-      const m = Math.hypot(b.x, b.y, b.z) * Math.hypot(v.x, v.y, v.z);
-      if (m > 0) tilted = (Math.acos(Math.max(-1, Math.min(1, dot / m))) * 180) / Math.PI > TILT_DEG;
-    }
-
-    // phone was put back in a new resting position: re-learn instead of firing forever
-    if (tilted && !spike) {
-      if (this.tiltQuietSince == null) this.tiltQuietSince = now;
-      if (now - this.tiltQuietSince > 15000) {
-        this.rebaseline();
-        this.tiltQuietSince = null;
-        tilted = false;
-      }
-    } else this.tiltQuietSince = null;
-
-    if (spike) this.spikes.push(now);
-    this.spikes = this.spikes.filter((t) => now - t < 1000);
-    if ((this.spikes.length >= 2 || tilted) && now - this.lastPickupAt > PICKUP_COOLDOWN_MS) {
-      this.lastPickupAt = now;
-      this.spikes = [];
+    if (this.moveStart != null && now - this.moveStart >= SUSTAIN_MS && now - this.lastFireAt >= REFIRE_MS) {
+      const first = this.lastFireAt < this.moveStart;
+      this.lastFireAt = now;
       try {
-        this.onPickup && this.onPickup({ tilted, at: Date.now() });
+        // sinceMs: how long ago the movement began (lets the session re-label that span)
+        this.onPickup && this.onPickup({ sinceMs: first ? now - this.moveStart : 0 });
       } catch (err) {
         console.warn('[sensors] pickup handler failed', err);
       }
     }
-  }
-
-  /** Re-learn the resting orientation (e.g. after the phone was put back). */
-  rebaseline() {
-    this.baseline = null;
-    this.restSamples = [];
-    this.tiltQuietSince = null;
   }
 }
 

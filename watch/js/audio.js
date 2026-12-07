@@ -1,7 +1,7 @@
 // audio.js — practice-sound detection with Web Audio (RMS + spectral flatness).
 const CALIBRATION_MS = 2000;
 const ACTIVE_FACTOR = 3; // RMS must exceed noise floor * factor
-const MIN_ACTIVE_RMS = 0.004;
+const MIN_ACTIVE_RMS = 0.02; // planner spec: min RMS for practice sound
 const MIN_FLOOR = 0.0005;
 
 export const AUDIO_CONSTRAINTS = {
@@ -106,8 +106,8 @@ export class SoundWatcher {
     }
 
     const thr = Math.max(MIN_ACTIVE_RMS, this.noiseFloor * ACTIVE_FACTOR);
-    // tonal sound (instrument/voice) has low flatness; very loud sound counts regardless
-    const active = rms > thr && (flatness < 0.5 || rms > thr * 3);
+    // tonal sound (instrument/voice) has low spectral flatness; noise is flat
+    const active = rms > thr && flatness < 0.5;
 
     // adaptive floor: drop quickly to quieter levels, creep up very slowly
     if (rms < this.noiseFloor) this.noiseFloor = Math.max(MIN_FLOOR, this.noiseFloor * 0.9 + rms * 0.1);

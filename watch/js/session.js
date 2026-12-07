@@ -5,13 +5,17 @@ import { newId } from './store.js';
 const SEC = 1000;
 export const RULES = {
   awayAfterMs: 10 * SEC, // study: no face for >10s
-  drowsyAfterMs: 4 * SEC, // study: eyes closed / head down sustained >4s
-  drowsyClearMs: 1 * SEC, // tolerance: drowsiness must be gone for 1s to reset
-  phoneHoldMs: 8 * SEC, // a pick-up keeps "phone" state at least this long
+  drowsyEyesMs: 4 * SEC, // eyes closed (blink>0.6) or headDown + blink>0.4, sustained
+  drowsyHeadMs: 8 * SEC, // head down alone, sustained
+  drowsyClearMs: 1 * SEC, // a sleepy signal must be gone this long to reset its timer
+  phoneHoldMs: 8 * SEC, // each pick-up report keeps "phone" at least this long
   idleAfterMs: 5 * SEC, // practice: silent for >5s
-  focusReturnMs: { study: 1 * SEC, practice: 0.5 * SEC }, // debounce back to focus
-  warnAfterMs: 30 * SEC, // normal/hard: warn after 30s away/drowsy
-  streakBreakAfterMs: 5 * 60 * SEC, // hard: away >5min breaks the streak
+  focusReturnMs: 1.5 * SEC, // 3 consecutive frames @2Hz back to focus
+  awayWarnMs: 30 * SEC, // absence before the away warning
+  idleWarnMs: { normal: 60 * SEC, hard: 30 * SEC },
+  hardDrowsyRepeatMs: 10 * SEC,
+  warnCooldownMs: 20 * SEC, // same warning not repeated within 20s (except hard drowsy)
+  streakBreakAfterMs: 5 * 60 * SEC, // hard: away/leftApp >5min breaks the streak
   minEventMs: 3 * SEC,
 };
 
@@ -21,7 +25,8 @@ export class FocusSession {
   /**
    * @param {{mode:'study'|'practice', strict:'mild'|'normal'|'hard', goalMin:number,
    *   clock?:()=>number, onState?:(state:string, prev:string)=>void,
-   *   onWarn?:(type:string)=>void, onWarnClear?:()=>void, onStreakBroken?:()=>void}} opts
+   *   onWarn?:(type:string, kind:'overlay'|'toast')=>void, onWarnClear?:()=>void,
+   *   onStreakBroken?:()=>void}} opts
    */
   constructor({ mode = 'study', strict = 'normal', goalMin = 60, clock = Date.now, onState, onWarn, onWarnClear, onStreakBroken } = {}) {
     this.mode = mode;
@@ -52,14 +57,18 @@ export class FocusSession {
     this.curSeg = { state: 'focus', startMs: 0 };
     this.lastFaceAt = now;
     this.lastActiveAt = now;
-    this.drowsySince = null;
-    this.drowsyClearSince = null;
+    this.eyesSince = null;
+    this.eyesClearSince = null;
+    this.headSince = null;
+    this.headClearSince = null;
     this.phoneUntil = -Infinity;
+    this.phoneSince = null;
     this.hidden = false;
     this.hiddenSince = null;
     this.paused = false;
     this.focusCandidateSince = null;
-    this.warned = false;
+    this.episodeWarned = false;
+    this.lastWarnAt = {};
     this.streakBroken = false;
     this.started = true;
     this.onState(this.state, null);
@@ -77,23 +86,31 @@ export class FocusSession {
     }
   }
 
-  _offset(now) {
-    return now - this.startedAt;
+  _offset(t) {
+    return t - this.startedAt;
   }
 
-  _setState(next, now, episodeType = null) {
+  /**
+   * Switch state. `since` (optional) back-dates the switch: when leaving focus,
+   * the confirmation window (e.g. the 10s before "away") is taken out of focus
+   * time and re-labelled in the segments.
+   */
+  _setState(next, now, { episodeType = null, since = now } = {}) {
     if (next === this.state) return;
     const prev = this.state;
-    // close segment
-    const off = this._offset(now);
+    let at = now;
+    if (prev === 'focus' && since < now) {
+      at = Math.max(since, this.stateSince, this.startedAt);
+      this.focusMs = Math.max(0, this.focusMs - (now - at));
+    }
+    const off = this._offset(at);
     if (off > this.curSeg.startMs) this.segments.push({ state: prev, startMs: this.curSeg.startMs, endMs: off });
-    this.curSeg = { state: next, startMs: off };
-    // close episode → event
+    this.curSeg = { state: next, startMs: Math.max(off, this.curSeg.startMs) };
     if (NON_FOCUS.has(prev)) this._recordEvent(this.episodeType || prev, this.stateSince, now);
     this.state = next;
-    this.stateSince = now;
+    this.stateSince = at;
     this.episodeType = episodeType;
-    this.warned = false;
+    this.episodeWarned = false;
     this.focusCandidateSince = null;
     if (next === 'focus') this.onWarnClear();
     this.onState(next, prev);
@@ -102,58 +119,112 @@ export class FocusSession {
   _recordEvent(type, from, to) {
     const durMs = Math.max(0, to - from);
     if (durMs < RULES.minEventMs && type !== 'phone' && type !== 'leftApp') return;
-    // merge with an immediately preceding event of the same type (e.g. paused→phone→paused)
     this.events.push({ type, at: from, durMs });
   }
 
-  /** Raw (pre-debounce) state given everything we know right now. */
+  _drowsyStart(now) {
+    const a = this.eyesSince != null && now - this.eyesSince > RULES.drowsyEyesMs ? this.eyesSince : null;
+    const b = this.headSince != null && now - this.headSince > RULES.drowsyHeadMs ? this.headSince : null;
+    if (a == null) return b;
+    if (b == null) return a;
+    return Math.min(a, b);
+  }
+
+  /** Raw (pre-debounce) state + when its evidence started. Priority paused>phone>away>drowsy>idle>focus. */
   _raw(now) {
-    if (this.paused) return 'paused';
-    if (this.hidden) return 'phone';
+    if (this.paused) return { state: 'paused', since: now };
+    if (this.hidden) return { state: 'phone', since: now };
     if (this.mode === 'study') {
-      if (now < this.phoneUntil) return 'phone';
-      if (now - this.lastFaceAt > RULES.awayAfterMs) return 'away';
-      if (this.drowsySince != null && now - this.drowsySince > RULES.drowsyAfterMs) return 'drowsy';
-      return 'focus';
+      if (now < this.phoneUntil) return { state: 'phone', since: this.phoneSince ?? now };
+      if (now - this.lastFaceAt > RULES.awayAfterMs) return { state: 'away', since: this.lastFaceAt };
+      const d = this._drowsyStart(now);
+      if (d != null) return { state: 'drowsy', since: d };
+      return { state: 'focus', since: now };
     }
-    if (now - this.lastActiveAt > RULES.idleAfterMs) return 'idle';
-    return 'focus';
+    if (now - this.lastActiveAt > RULES.idleAfterMs) return { state: 'idle', since: this.lastActiveAt };
+    return { state: 'focus', since: now };
   }
 
   _evaluate(now) {
     const raw = this._raw(now);
-    if (raw === this.state) {
+    if (raw.state === this.state) {
       this.focusCandidateSince = null;
-    } else if (raw === 'focus') {
+    } else if (raw.state === 'focus') {
       if (this.focusCandidateSince == null) this.focusCandidateSince = now;
-      const need = RULES.focusReturnMs[this.mode] ?? 1000;
-      if (now - this.focusCandidateSince >= need) this._setState('focus', now);
+      if (now - this.focusCandidateSince >= RULES.focusReturnMs) this._setState('focus', now);
     } else {
-      this._setState(raw, now);
+      this._setState(raw.state, now, { since: raw.since });
     }
     this._checkWarnings(now);
   }
 
+  _warn(type, kind, now, { ignoreCooldown = false } = {}) {
+    const last = this.lastWarnAt[type] ?? -Infinity;
+    if (!ignoreCooldown && now - last < RULES.warnCooldownMs) return false;
+    this.lastWarnAt[type] = now;
+    this.onWarn(type, kind);
+    return true;
+  }
+
   _checkWarnings(now) {
-    if (this.strict === 'mild' || this.paused) return;
+    if (this.strict === 'mild' || this.paused || this.hidden) return;
+    const hard = this.strict === 'hard';
     const s = this.state;
-    if ((s === 'away' || s === 'drowsy') && !this.warned && now - this.stateSince >= RULES.warnAfterMs) {
-      this.warned = true;
-      this.onWarn(s);
+    if (s === 'away') {
+      const absent = now - this.lastFaceAt;
+      if (!this.episodeWarned && absent >= RULES.awayWarnMs) {
+        this.episodeWarned = true;
+        this._warn('away', 'overlay', now);
+      }
+      if (hard && !this.streakBroken && absent > RULES.streakBreakAfterMs) this._breakStreak();
+    } else if (s === 'drowsy') {
+      if (!this.episodeWarned) {
+        this.episodeWarned = true;
+        this._warn('drowsy', 'overlay', now, { ignoreCooldown: hard });
+      } else if (hard && now - (this.lastWarnAt.drowsy ?? -Infinity) >= RULES.hardDrowsyRepeatMs) {
+        this._warn('drowsy', 'overlay', now, { ignoreCooldown: true });
+      }
+    } else if (s === 'phone') {
+      if (!this.episodeWarned) {
+        this.episodeWarned = true;
+        this._warn('phone', hard ? 'overlay' : 'toast', now);
+      }
+    } else if (s === 'idle') {
+      const silent = now - this.lastActiveAt;
+      if (!this.episodeWarned && silent >= RULES.idleWarnMs[this.strict]) {
+        this.episodeWarned = true;
+        this._warn('idle', hard ? 'overlay' : 'toast', now);
+      }
     }
-    if (s === 'phone' && !this.hidden && !this.warned) {
-      this.warned = true;
-      this.onWarn('phone');
+  }
+
+  _breakStreak() {
+    this.streakBroken = true;
+    this.onStreakBroken();
+  }
+
+  _sleepyTimer(key, on, now) {
+    const since = `${key}Since`;
+    const clear = `${key}ClearSince`;
+    if (on) {
+      if (this[since] == null) this[since] = now;
+      this[clear] = null;
+    } else if (this[since] != null) {
+      if (this[clear] == null) this[clear] = now;
+      if (now - this[clear] >= RULES.drowsyClearMs) {
+        this[since] = null;
+        this[clear] = null;
+      }
     }
-    if (this.strict === 'hard' && s === 'away' && !this.streakBroken && now - this.lastFaceAt > RULES.streakBreakAfterMs) {
-      this.streakBroken = true;
-      this.onStreakBroken();
-    }
+  }
+
+  _resetSleepy() {
+    this.eyesSince = this.eyesClearSince = this.headSince = this.headClearSince = null;
   }
 
   /**
    * Feed one observation.
-   * study: {facePresent, eyesClosed, headDown}; practice: {active}. `null` = no data this tick.
+   * study: {facePresent, eyesClosed, headDown, blink?}; practice: {active}. `null` = no data this tick.
    */
   feed(obs) {
     if (!this.started || this.ended) return this.snapshot();
@@ -163,20 +234,11 @@ export class FocusSession {
       if (this.mode === 'study') {
         if (obs.facePresent) {
           this.lastFaceAt = now;
-          const sleepy = !!(obs.eyesClosed || obs.headDown);
-          if (sleepy) {
-            if (this.drowsySince == null) this.drowsySince = now;
-            this.drowsyClearSince = null;
-          } else if (this.drowsySince != null) {
-            if (this.drowsyClearSince == null) this.drowsyClearSince = now;
-            if (now - this.drowsyClearSince >= RULES.drowsyClearMs) {
-              this.drowsySince = null;
-              this.drowsyClearSince = null;
-            }
-          }
+          const blink = typeof obs.blink === 'number' ? obs.blink : obs.eyesClosed ? 1 : 0;
+          this._sleepyTimer('eyes', !!obs.eyesClosed || (!!obs.headDown && blink > 0.4), now);
+          this._sleepyTimer('head', !!obs.headDown, now);
         } else {
-          this.drowsySince = null;
-          this.drowsyClearSince = null;
+          this._resetSleepy();
         }
       } else if (obs.active) {
         this.lastActiveAt = now;
@@ -186,16 +248,20 @@ export class FocusSession {
     return this.snapshot();
   }
 
-  /** Phone picked up (study mode only). */
-  pickup() {
+  /**
+   * Phone picked up (study mode only). `sinceMs` = how long the movement has
+   * already been going on (that span is re-labelled from focus to phone).
+   */
+  pickup({ sinceMs = 0 } = {}) {
     if (!this.started || this.ended || this.paused || this.mode !== 'study') return;
     const now = this.clock();
     this._advance(now);
+    if (!(now < this.phoneUntil)) this.phoneSince = now - Math.max(0, sinceMs);
     this.phoneUntil = now + RULES.phoneHoldMs;
     this._evaluate(now);
   }
 
-  /** App hidden / visible. Hidden time counts as "phone"; an event is recorded on return. */
+  /** App hidden / visible. Hidden time counts as "phone" (event type leftApp), recorded on return. */
   setHidden(hidden) {
     if (!this.started || this.ended) return;
     const now = this.clock();
@@ -203,19 +269,18 @@ export class FocusSession {
     if (hidden && !this.hidden) {
       this.hidden = true;
       this.hiddenSince = now;
-      if (!this.paused) this._setState('phone', now, 'leftApp');
+      if (!this.paused) this._setState('phone', now, { episodeType: 'leftApp' });
     } else if (!hidden && this.hidden) {
       this.hidden = false;
       const awayMs = now - this.hiddenSince;
       this.hiddenSince = null;
-      // fresh grace periods after returning
-      this.lastFaceAt = now;
+      this.lastFaceAt = now; // fresh grace periods after returning
       this.lastActiveAt = now;
-      this.drowsySince = null;
+      this._resetSleepy();
       if (this.state === 'phone') {
-        // close the leftApp episode now so it is recorded with its true duration
-        this._setState(this.paused ? 'paused' : 'focus', now);
-        if (this.strict !== 'mild' && awayMs >= 2000) this.onWarn('leftApp');
+        this._setState('focus', now); // closes the leftApp episode with its true duration
+        if (this.strict === 'hard' && !this.streakBroken && awayMs > RULES.streakBreakAfterMs) this._breakStreak();
+        if (this.strict !== 'mild' && awayMs >= 2000) this._warn('leftApp', this.strict === 'hard' ? 'overlay' : 'toast', now);
       }
     }
   }
@@ -235,8 +300,9 @@ export class FocusSession {
     this.paused = false;
     this.lastFaceAt = now;
     this.lastActiveAt = now;
-    this.drowsySince = null;
-    this._setState(this._raw(now) === 'phone' ? 'phone' : 'focus', now);
+    this._resetSleepy();
+    this.phoneUntil = -Infinity;
+    this._setState(this.hidden ? 'phone' : 'focus', now, this.hidden ? { episodeType: 'leftApp' } : {});
   }
 
   togglePause() {
@@ -290,6 +356,7 @@ export class FocusSession {
 function mergeSegments(segs) {
   const out = [];
   for (const s of segs) {
+    if (s.endMs <= s.startMs) continue;
     const last = out[out.length - 1];
     if (last && last.state === s.state && Math.abs(last.endMs - s.startMs) < 1) last.endMs = s.endMs;
     else out.push({ ...s });
