@@ -1,4 +1,9 @@
 // audio.js — practice-sound detection with Web Audio (RMS + spectral flatness).
+// Power notes: polled from a timer (≤2 Hz, never rAF); the analyser only does its
+// FFT when sample() asks for it; fftSize 1024 (~21 ms window @48 kHz, 47 Hz bins)
+// is plenty for RMS + flatness; latencyHint 'playback' lets the OS use large
+// audio buffers (fewer audio-thread wake-ups) since we never play anything back.
+const FFT_SIZE = 1024;
 const CALIBRATION_MS = 2000;
 const ACTIVE_FACTOR = 3; // RMS must exceed noise floor * factor
 const MIN_ACTIVE_RMS = 0.02; // planner spec: min RMS for practice sound
@@ -28,7 +33,11 @@ export class SoundWatcher {
     this.stream = stream;
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) throw new Error('Web Audio unsupported');
-    this.ctx = new AC();
+    try {
+      this.ctx = new AC({ latencyHint: 'playback' });
+    } catch {
+      this.ctx = new AC();
+    }
     if (this.ctx.state === 'suspended') {
       try {
         await this.ctx.resume();
@@ -38,7 +47,7 @@ export class SoundWatcher {
     }
     this.source = this.ctx.createMediaStreamSource(stream);
     this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 2048;
+    this.analyser.fftSize = FFT_SIZE;
     this.analyser.smoothingTimeConstant = 0.2;
     this.source.connect(this.analyser);
     this.timeBuf = new Float32Array(this.analyser.fftSize);

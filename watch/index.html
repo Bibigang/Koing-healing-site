@@ -3,10 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>지켜봄 — 진짜 집중한 시간만 셉니다</title>
-  <meta name="description" content="휴대폰 카메라와 마이크로 공부·연습을 지켜보고, 진짜 집중한 시간만 기록합니다. 모든 분석은 기기 안에서만 이루어집니다.">
-  <meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#f5f1e8">
+  <title>지켜봄 — 진짜 집중한 시간만 세요</title>
+  <meta name="description" content="휴대폰 카메라와 마이크로 공부와 연습을 지켜보고, 진짜 집중한 시간만 기록해요. 분석은 모두 휴대폰 안에서만 해요.">
+  <meta name="theme-color" content="#f5f7f8">
   <meta name="color-scheme" content="light">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -16,8 +15,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon.svg">
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@200..700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
   <script type="module" src="js/app.js"></script>
 </head>
@@ -32,57 +32,35 @@
           <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg>
           <span class="brand-name">지켜봄</span>
         </div>
-        <button class="btn-ghost btn-icon" id="btn-history" type="button" aria-label="기록 보기">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
-          <span>기록</span>
-        </button>
+        <button class="btn-ghost" id="btn-history" type="button">지난 기록</button>
       </header>
 
-      <div class="home-hero">
-        <div class="ring" id="home-goal-progress" style="--p:0" role="img" aria-label="오늘 목표 달성률">
-          <div class="ring-inner">
-            <span class="eyebrow">오늘 진짜 집중</span>
-            <strong class="ring-value num" id="home-today-focus">0분</strong>
-            <span class="ring-sub">딴짓한 시간은 빼고 셌어요</span>
-          </div>
-        </div>
+      <div class="today">
+        <h1 class="today-label" id="home-title">오늘 진짜 집중한 시간</h1>
+        <strong class="today-value time" id="home-today-focus">0분</strong>
+        <p class="today-note">딴짓한 시간은 빼고 셌어요</p>
+        <div class="plan-strip" id="home-goal-progress" style="--p:0" role="img" aria-label="오늘 목표까지 채운 정도"></div>
+        <p class="strip-ends" aria-hidden="true">오늘 목표</p>
       </div>
 
-      <div class="card streak-card">
-        <div class="streak">
-          <span class="streak-flame" aria-hidden="true"></span>
-          <div>
-            <span class="eyebrow">연속 기록</span>
-            <p class="streak-line"><strong class="num" id="home-streak">0</strong><span>일째</span></p>
-          </div>
-        </div>
-        <p class="streak-note">하루라도 앉으면 이어져요</p>
-      </div>
-
-      <div class="card week-card">
-        <div class="card-head">
-          <h2 class="card-title" id="home-title">이번 주</h2>
-          <span class="card-meta">요일별 집중 시간</span>
+      <section class="week" aria-labelledby="week-title">
+        <div class="week-head">
+          <h2 class="section-title" id="week-title">이번 주</h2>
+          <p class="streak">연속 <strong class="time" id="home-streak">0</strong>일째</p>
         </div>
         <div class="week-chart" id="home-week-chart" aria-label="이번 주 요일별 집중 시간"></div>
-      </div>
+      </section>
 
       <div class="screen-foot">
-        <button class="btn-primary btn-xl" id="btn-start" type="button">
-          <span>지켜봐 줘</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-        </button>
-        <p class="privacy-note">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z" /></svg>
-          영상과 소리는 휴대폰 밖으로 나가지 않아요
-        </p>
+        <button class="btn-primary btn-xl" id="btn-start" type="button">지켜봐 줘</button>
+        <p class="privacy-note">영상과 소리는 휴대폰 밖으로 나가지 않아요</p>
       </div>
     </section>
 
     <!-- 2. MODE ===================================================== -->
     <section class="screen" id="screen-mode" aria-labelledby="mode-title">
       <header class="topbar">
-        <button class="btn-ghost btn-icon btn-back" id="btn-mode-back" type="button" aria-label="뒤로">
+        <button class="btn-ghost btn-back" id="btn-mode-back" type="button" aria-label="뒤로">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </button>
         <span class="step">1 / 2</span>
@@ -90,65 +68,55 @@
 
       <h1 class="screen-title" id="mode-title">무엇을 지켜볼까요?</h1>
 
-      <div class="choice-grid" aria-label="모드">
+      <div class="choice-grid" role="group" aria-label="모드">
         <button class="choice selected" type="button" data-mode="study">
-          <span class="choice-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M4 5.5C6.5 4.5 9.5 4.5 12 6c2.5-1.5 5.5-1.5 8-.5v13c-2.5-1-5.5-1-8 .5-2.5-1.5-5.5-1.5-8-.5z" /><path d="M12 6v13" /></svg>
-          </span>
+          <svg class="choice-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 8c4-1.6 7.6-1.4 11 1 3.4-2.4 7-2.6 11-1v17c-4-1.6-7.6-1.4-11 1-3.4-2.4-7-2.6-11-1z" /><path d="M16 9v17" /></svg>
           <span class="choice-title">공부</span>
-          <span class="choice-desc">카메라로 자리·졸음·폰 확인</span>
+          <span class="choice-desc">카메라로 자리, 졸음, 휴대폰을 봐요</span>
         </button>
         <button class="choice" type="button" data-mode="practice">
-          <span class="choice-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" /><circle cx="6.5" cy="18" r="2.5" /><circle cx="17.5" cy="16" r="2.5" /></svg>
-          </span>
+          <svg class="choice-icon" viewBox="0 0 32 32" aria-hidden="true"><path d="M12 24V8l14-3v16" /><circle cx="8.5" cy="24" r="3.5" /><circle cx="22.5" cy="21" r="3.5" /></svg>
           <span class="choice-title">연습</span>
-          <span class="choice-desc">마이크로 악기·발성 소리 확인</span>
+          <span class="choice-desc">마이크로 악기와 노래 소리를 들어요</span>
         </button>
       </div>
 
-      <h2 class="section-label">얼마나 엄격하게?</h2>
-      <div class="strict-list" aria-label="엄격도">
+      <h2 class="section-title">얼마나 엄격하게 볼까요?</h2>
+      <div class="strict-list" role="group" aria-label="엄격도">
         <button class="strict" type="button" data-strict="mild">
-          <span class="strict-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="strict-text"><strong>순한 맛</strong><small>조용히 기록만 해요</small></span>
+          <span class="strict-text"><strong>순한 맛</strong><small>알리지 않고 기록만 해요</small></span>
         </button>
         <button class="strict selected" type="button" data-strict="normal">
-          <span class="strict-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="strict-text"><strong>보통</strong><small>30초 넘게 비우면 알리고 멈춰요</small></span>
+          <span class="strict-text"><strong>보통</strong><small>30초 넘게 비우면 알리고 타이머를 멈춰요</small></span>
         </button>
         <button class="strict" type="button" data-strict="hard">
-          <span class="strict-dots" aria-hidden="true"><i></i><i></i><i></i></span>
           <span class="strict-text"><strong>매운 맛</strong><small>5분 넘게 비우면 연속 기록이 끊겨요</small></span>
         </button>
       </div>
 
-      <h2 class="section-label"><label for="input-goal">오늘 목표</label></h2>
+      <h2 class="section-title"><label for="input-goal">오늘 목표</label></h2>
       <div class="goal-field">
         <input id="input-goal" type="number" inputmode="numeric" min="5" max="720" step="5" value="60" aria-describedby="goal-unit">
         <span id="goal-unit">분</span>
       </div>
 
       <div class="screen-foot">
-        <button class="btn-primary btn-xl" id="btn-mode-next" type="button">
-          <span>다음</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-        </button>
+        <button class="btn-primary btn-xl" id="btn-mode-next" type="button">다음</button>
       </div>
     </section>
 
     <!-- 3. SETUP ==================================================== -->
     <section class="screen" id="screen-setup" aria-labelledby="setup-title">
       <header class="topbar">
-        <button class="btn-ghost btn-icon btn-back" id="btn-setup-back" type="button" aria-label="뒤로">
+        <button class="btn-ghost btn-back" id="btn-setup-back" type="button" aria-label="뒤로">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </button>
         <span class="step">2 / 2</span>
       </header>
 
       <h1 class="screen-title" id="setup-title">
-        <span class="only-study">얼굴이 보이게 놓아 주세요</span>
-        <span class="only-practice">연주할 곳 가까이 놓아 주세요</span>
+        <span class="only-study">얼굴이 보이게 세워 주세요</span>
+        <span class="only-practice">악기 가까이 놓아 주세요</span>
       </h1>
 
       <div class="viewfinder only-study">
@@ -161,30 +129,28 @@
       </div>
 
       <div class="mic-stage only-practice" id="setup-mic-meter" style="--level:0" role="meter" aria-label="소리 크기" aria-valuemin="0" aria-valuemax="1">
-        <div class="mic-meter">
+        <div class="mic-meter" aria-hidden="true">
           <span class="mic-ring r1"></span>
           <span class="mic-ring r2"></span>
           <span class="mic-core">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+            <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
           </span>
         </div>
         <div class="mic-bar" aria-hidden="true"><i></i></div>
       </div>
 
-      <p class="setup-status" id="setup-status" role="status" aria-live="polite">준비하는 중…</p>
+      <p class="setup-status" id="setup-status" role="status" aria-live="polite">준비하는 중이에요</p>
 
       <ul class="checklist" id="setup-check">
         <li class="only-study" data-check="camera">카메라</li>
-        <li class="only-study" data-check="face">얼굴 인식</li>
+        <li class="only-study" data-check="face">얼굴</li>
         <li class="only-study" data-check="light">밝기</li>
         <li class="only-practice" data-check="mic">마이크</li>
-        <li class="only-practice" data-check="sound">소리 감지</li>
+        <li class="only-practice" data-check="sound">소리</li>
       </ul>
 
       <div class="screen-foot">
-        <button class="btn-primary btn-xl" id="btn-setup-go" type="button">
-          <span>시작하기</span>
-        </button>
+        <button class="btn-primary btn-xl" id="btn-setup-go" type="button">지켜보기 시작</button>
       </div>
     </section>
 
@@ -198,10 +164,24 @@
       </header>
 
       <div class="session-center">
-        <span class="session-eyebrow">진짜 집중</span>
-        <div class="session-timer num" id="session-focus-time">00:00:00</div>
-        <div class="session-goal" id="session-goal-progress" style="--p:0" role="progressbar" aria-label="목표 진행률"><i></i></div>
-        <p class="session-total">앉아 있던 시간 <span class="num" id="session-total-time">00:00:00</span></p>
+        <svg class="watcher" viewBox="0 0 200 120" aria-hidden="true">
+          <defs>
+            <clipPath id="watcher-clip"><path d="M14 60C50 14 150 14 186 60 150 106 50 106 14 60z"/></clipPath>
+          </defs>
+          <g class="watcher-eye">
+            <g clip-path="url(#watcher-clip)">
+              <g class="watcher-ball">
+                <circle class="watcher-iris" cx="100" cy="60" r="27"/>
+                <circle class="watcher-pupil" cx="100" cy="60" r="10"/>
+              </g>
+            </g>
+            <path class="watcher-lid" d="M14 60C50 14 150 14 186 60 150 106 50 106 14 60z"/>
+          </g>
+        </svg>
+        <span class="session-label">진짜 집중</span>
+        <div class="session-timer time" id="session-focus-time">00:00:00</div>
+        <div class="session-goal" id="session-goal-progress" style="--p:0" role="progressbar" aria-label="오늘 목표 진행률"><i></i></div>
+        <p class="session-total">앉아 있던 시간 <span class="time" id="session-total-time">00:00:00</span></p>
       </div>
 
       <footer class="session-actions">
@@ -212,50 +192,40 @@
 
     <!-- 5. REPORT =================================================== -->
     <section class="screen" id="screen-report" aria-labelledby="report-title">
-      <header class="topbar">
-        <span class="step">오늘의 결과</span>
-      </header>
-
       <div class="report-hero">
-        <h1 class="visually-hidden" id="report-title">세션 결과</h1>
-        <span class="eyebrow">진짜 집중한 시간</span>
-        <strong class="report-focus num" id="report-focus">0분</strong>
+        <h1 class="today-label" id="report-title">진짜 집중한 시간</h1>
+        <strong class="report-focus time" id="report-focus">0분</strong>
         <p class="report-message" id="report-message">오늘도 자리에 앉은 것부터 대단해요.</p>
       </div>
 
-      <div class="stat-row">
+      <dl class="stat-row">
         <div class="stat">
-          <span class="eyebrow">앉아 있던 시간</span>
-          <strong class="num" id="report-total">0분</strong>
+          <dt>앉아 있던 시간</dt>
+          <dd class="time" id="report-total">0분</dd>
         </div>
-        <div class="stat stat-accent">
-          <span class="eyebrow">집중도</span>
-          <strong class="num" id="report-percent">0%</strong>
+        <div class="stat">
+          <dt>그중 집중</dt>
+          <dd class="time" id="report-percent">0%</dd>
         </div>
-      </div>
+      </dl>
 
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">흐름</h2>
+      <section class="report-block" aria-labelledby="flow-title">
+        <div class="block-head">
+          <h2 class="section-title" id="flow-title">시간의 흐름</h2>
           <span class="legend" aria-hidden="true">
-            <i data-state="focus"></i>집중 <i data-state="away"></i>이탈 <i data-state="drowsy"></i>졸음 <i data-state="phone"></i>폰
+            <span><i data-state="focus"></i>집중</span><span><i data-state="away"></i>비움</span><span><i data-state="drowsy"></i>졸음</span><span><i data-state="phone"></i>휴대폰</span>
           </span>
         </div>
         <div class="timeline" id="report-timeline"></div>
-      </div>
+      </section>
 
-      <div class="card">
-        <div class="card-head">
-          <h2 class="card-title">있었던 일</h2>
-        </div>
+      <section class="report-block" aria-labelledby="events-title">
+        <h2 class="section-title" id="events-title">흐트러진 순간</h2>
         <ul class="events" id="report-events"></ul>
-      </div>
+      </section>
 
       <div class="screen-foot two">
-        <button class="btn-secondary" id="btn-report-share" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>
-          <span>공유하기</span>
-        </button>
+        <button class="btn-secondary" id="btn-report-share" type="button">공유하기</button>
         <button class="btn-primary" id="btn-report-done" type="button">완료</button>
       </div>
     </section>
@@ -263,7 +233,7 @@
     <!-- 6. HISTORY ================================================== -->
     <section class="screen" id="screen-history" aria-labelledby="history-title">
       <header class="topbar">
-        <button class="btn-ghost btn-icon btn-back" id="btn-history-back" type="button" aria-label="뒤로">
+        <button class="btn-ghost btn-back" id="btn-history-back" type="button" aria-label="뒤로">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
         </button>
       </header>
@@ -271,8 +241,8 @@
       <h1 class="screen-title" id="history-title">지난 기록</h1>
 
       <div class="week-total">
-        <span class="eyebrow">이번 주 합계</span>
-        <strong class="num" id="history-week-total">0분</strong>
+        <span class="today-label">최근 7일 동안 진짜 집중</span>
+        <strong class="time" id="history-week-total">0분</strong>
       </div>
 
       <ul class="history-list" id="history-list"></ul>
@@ -285,18 +255,21 @@
 
   <div id="alert-overlay" role="alertdialog" aria-modal="true" aria-labelledby="alert-text">
     <div class="alert-box">
-      <span class="alert-pulse" aria-hidden="true"></span>
+      <svg class="alert-eye" viewBox="0 0 200 120" aria-hidden="true">
+        <path d="M14 60C50 10 150 10 186 60 150 110 50 110 14 60z"/>
+        <circle cx="100" cy="60" r="30"/>
+      </svg>
       <p id="alert-text">자리로 돌아와 주세요</p>
       <button class="btn-alert" id="btn-alert-dismiss" type="button">돌아왔어요</button>
     </div>
   </div>
 
-  <!-- Shared brand mark -->
+  <!-- Shared brand mark: an open eye with a highlighted iris -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="mark" viewBox="0 0 64 64">
-      <path d="M8 34c6-11 14.5-17 24-17s18 6 24 17c-6 9-14.5 14-24 14S14 43 8 34z" fill="currentColor" opacity=".14"/>
-      <path d="M8 34c6-11 14.5-17 24-17s18 6 24 17" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="32" cy="35" r="7.5" fill="currentColor"/>
+      <path d="M6 32C15 19 49 19 58 32 49 45 15 45 6 32z" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/>
+      <circle cx="32" cy="32" r="9" style="fill: var(--mark-iris, currentColor)"/>
+      <circle cx="32" cy="32" r="3.6" fill="currentColor"/>
     </symbol>
   </svg>
 </body>

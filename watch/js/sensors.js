@@ -193,3 +193,64 @@ export function alertFeedback() {
   vibrate([250, 120, 250]);
   beep();
 }
+
+/* ---------------- Battery (power profile hint) ---------------- */
+/**
+ * Wraps navigator.getBattery() (Chrome/Android; absent on iOS Safari & Firefox).
+ * state = {supported, level (0..1|null), charging (bool|null)}; onChange(state) fires on updates.
+ */
+export class BatteryMonitor {
+  constructor() {
+    this.state = { supported: false, level: null, charging: null };
+    this.battery = null;
+    this.onChange = null;
+    this._h = () => this._read();
+  }
+
+  async start(onChange) {
+    this.onChange = onChange;
+    try {
+      if (!navigator.getBattery) return this.state;
+      if (!this.battery) {
+        this.battery = await navigator.getBattery();
+        this.battery.addEventListener('levelchange', this._h);
+        this.battery.addEventListener('chargingchange', this._h);
+      }
+      this._read();
+    } catch {
+      /* unsupported / blocked by permissions policy */
+    }
+    return this.state;
+  }
+
+  _read() {
+    const b = this.battery;
+    if (!b) return;
+    this.state = { supported: true, level: b.level, charging: b.charging };
+    try {
+      this.onChange && this.onChange(this.state);
+    } catch (err) {
+      console.warn('[sensors] battery handler failed', err);
+    }
+  }
+
+  stop() {
+    this.onChange = null;
+  }
+}
+
+/** Battery threshold under which `auto` switches to the saver profile (when not charging). */
+export const LOW_BATTERY = 0.3;
+
+/**
+ * Resolve the user's power setting to a concrete profile.
+ * auto: saver when unplugged and ≤30 %, otherwise balanced. Charging does NOT
+ * unlock `accurate`: charging + camera + ML is exactly when phones run hottest.
+ */
+export function resolvePowerProfile(setting, battery) {
+  if (setting === 'saver' || setting === 'accurate') return setting;
+  if (battery && battery.supported && battery.charging === false && battery.level != null && battery.level <= LOW_BATTERY) {
+    return 'saver';
+  }
+  return 'balanced';
+}

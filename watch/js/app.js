@@ -3,10 +3,11 @@ import { COPY, formatDuration } from './copy.js';
 import {
   loadSessions, saveSession, loadSettings, saveSettings, todayFocusMs, calcStreak, lastNDays,
 } from './store.js';
-import { FaceWatcher } from './vision.js';
+import { FaceWatcher, POWER_PROFILES, videoConstraints } from './vision.js';
 import { SoundWatcher, AUDIO_CONSTRAINTS } from './audio.js';
 import {
   MotionWatcher, requestMotionPermission, onVisibilityChange, WakeLock, unlockAudio, alertFeedback, vibrate,
+  BatteryMonitor, resolvePowerProfile,
 } from './sensors.js';
 import { FocusSession } from './session.js';
 
@@ -15,9 +16,13 @@ import { FocusSession } from './session.js';
 /* ------------------------------------------------------------------ */
 const params = new URLSearchParams(location.search);
 const DEMO = params.get('demo') === '1';
+const DEBUG = params.get('debug') === '1';
 if (DEMO && window.__jkbSpeed == null) window.__jkbSpeed = Number(params.get('speed')) || 1;
 
 const TICK_MS = 500;
+const UI_TICK_MS = 1000;
+const BLACKOUT_IDLE_MS = 30000; // session screen goes pure black after 30s without a touch
+const POWER_SETTINGS = ['auto', 'saver', 'accurate'];
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const EVENT_LABEL = {
   away: '자리 이탈',
@@ -105,6 +110,7 @@ function warn(type, kind) {
 function showAlert(type) {
   const o = el('alert-overlay');
   if (!o) return;
+  blackout.wake();
   setText('alert-text', alertText(type));
   o.dataset.type = type;
   o.classList.add('show', 'active');
@@ -131,10 +137,51 @@ function show(id) {
 /* ------------------------------------------------------------------ */
 /* Settings / mode screen                                              */
 /* ------------------------------------------------------------------ */
-let settings = loadSettings();
+let settings = withPower(loadSettings());
 document.body.dataset.mode = settings.mode;
 
+/** store.js keeps unknown keys; validate the power setting here. */
+function withPower(s) {
+  if (!POWER_SETTINGS.includes(s.power)) s.power = 'auto';
+  return s;
+}
+
+/* ------------------------------------------------------------------ */
+/* Power profile                                                       */
+/* ------------------------------------------------------------------ */
+const battery = new BatteryMonitor();
+let powerProfile = resolvePowerProfile(settings.power, null);
+let thermalSaver = false; // auto only: inference got much slower → phone is likely throttling (hot)
+let perfBaselineMs = null;
+
+function currentProfileName() {
+  if (thermalSaver && settings.power === 'auto') return 'saver';
+  return resolvePowerProfile(settings.power, battery.state);
+}
+
+/** Re-evaluate the profile; applies it live to a running watcher + camera track. */
+function applyPowerProfile() {
+  const next = currentProfileName();
+  if (next === powerProfile) return;
+  const prevCapture = POWER_PROFILES[powerProfile]?.capture;
+  powerProfile = next;
+  face?.setProfile(next);
+  const track = stream?.getVideoTracks?.()[0];
+  const cap = POWER_PROFILES[next].capture;
+  if (track && prevCapture && (prevCapture.width !== cap.width || prevCapture.fps !== cap.fps)) {
+    const { facingMode, ...c } = videoConstraints(next); // eslint-disable-line no-unused-vars
+    track.applyConstraints(c).catch((e) => console.warn('[app] applyConstraints failed', e));
+  }
+}
+
+battery.start(() => applyPowerProfile());
+
 function renderModeScreen() {
+  $$('#screen-mode [data-power]').forEach((b) => {
+    const on = b.dataset.power === settings.power;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
   $$('#screen-mode [data-mode]').forEach((b) => {
     const on = b.dataset.mode === settings.mode;
     b.classList.toggle('selected', on);
@@ -317,10 +364,8 @@ async function enterSetup() {
   if (settings.mode === 'study') {
     try {
       if (!md?.getUserMedia) throw Object.assign(new Error('getUserMedia unavailable'), { name: 'NotSupportedError' });
-      const s = await md.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 30 } },
-        audio: false,
-      });
+      powerProfile = currentProfileName();
+      const s = await md.getUserMedia({ video: videoConstraints(powerProfile), audio: false });
       if (token !== setupToken) {
         s.getTracks().forEach((t) => t.stop());
         return;
@@ -337,7 +382,8 @@ async function enterSetup() {
       toast(msg, 4000);
       return;
     }
-    face = new FaceWatcher({ video: el('setup-video'), canvas: el('setup-canvas') });
+    face = new FaceWatcher({ video: el('setup-video'), canvas: el('setup-canvas'), profile: powerProfile });
+    face.eager = true; // live face box while positioning the phone
     const mode = await face.init({ timeoutMs: 15000 });
     if (token !== setupToken) return;
     if (mode === 'fallback') toast('얼굴 인식 모델을 못 불러와서 간단 모드로 지켜볼게요.', 3500);
@@ -426,6 +472,7 @@ function demoSetupTick(token) {
 /* ------------------------------------------------------------------ */
 let session = null;
 let sessionTimer = null;
+let uiTimer = null;
 let motion = null;
 let unsubVisibility = null;
 let goalToastShown = false;
@@ -463,6 +510,10 @@ function startSession() {
     attachVideo(sv, stream);
     face?.setVideo(sv);
     face?.setCanvas(null);
+    if (face) {
+      face.eager = false;
+      face.perf.reset();
+    }
     const setupV = el('setup-video');
     if (setupV) setupV.srcObject = null;
   }
@@ -496,11 +547,57 @@ function startSession() {
 
   show('screen-session');
   updateSessionUI();
-  sessionTimer = setInterval(sessionTick, TICK_MS);
+  perfBaselineMs = null;
+  thermalSaver = false;
+  applyPowerProfile();
+  setupDebugLine();
+  blackout.arm();
+  sessionTimer = setTimeout(sessionTick, TICK_MS);
+  uiTimer = setInterval(uiTick, UI_TICK_MS);
+}
+
+/** Delay until the next sensing tick: adaptive in study mode (see vision.js). */
+function nextTickDelay() {
+  if (DEMO) return TICK_MS;
+  const P = POWER_PROFILES[powerProfile] || POWER_PROFILES.balanced;
+  if (settings.mode === 'study') {
+    if (!face || session?.paused) return 1000;
+    return face.nextDelay();
+  }
+  return session?.paused ? 1000 : P.practiceMs;
+}
+
+/** 1 Hz display refresh (cheap; sensing runs on its own adaptive timer). */
+function uiTick() {
+  if (!session) return;
+  session.feed(null);
+  if (blackout.active) blackout.render(session.snapshot());
+  else updateSessionUI();
+  updateDebugLine();
+  thermalCheck();
+}
+
+/** auto profile: if inference becomes >2.5x slower than at session start, the SoC is
+ * probably thermally throttling — fall back to the saver cadence for this session. */
+function thermalCheck() {
+  if (!face || settings.power !== 'auto' || thermalSaver) return;
+  const snap = face.perf.snapshot();
+  const ms = snap.avgMs.detector ?? snap.avgMs.landmarker;
+  if (ms == null || snap.windowSec < 60) return;
+  if (perfBaselineMs == null) {
+    perfBaselineMs = ms;
+    return;
+  }
+  if (ms > perfBaselineMs * 2.5 && ms > 8) {
+    thermalSaver = true;
+    applyPowerProfile();
+    console.info('[app] inference slowed down (%sms → %sms): switching to saver', perfBaselineMs, ms);
+  }
 }
 
 function sessionTick() {
   if (!session) return;
+  sessionTimer = setTimeout(sessionTick, nextTickDelay());
   let obs = null;
   if (DEMO) {
     const elapsed = clock() - session.startedAt;
@@ -510,6 +607,8 @@ function sessionTick() {
       demoPickupDone = loop;
       session.pickup({ sinceMs: 3000 });
     }
+  } else if (session.paused || document.hidden) {
+    obs = null; // nothing to watch: skip all camera/mic work
   } else if (settings.mode === 'study' && face) {
     const o = face.analyze();
     obs = o.ready ? o : null;
@@ -517,7 +616,7 @@ function sessionTick() {
     obs = sound.sample();
   }
   session.feed(obs);
-  updateSessionUI();
+  if (!blackout.active) updateSessionUI();
 }
 
 function renderState(state) {
@@ -552,6 +651,10 @@ function togglePause() {
   if (!session) return;
   const paused = session.togglePause();
   setPauseButton(paused);
+  // a disabled track delivers no frames to decode/composite during the break
+  stream?.getVideoTracks?.().forEach((t) => {
+    t.enabled = !paused;
+  });
   hideAlert();
   toast(paused ? COPY.toast?.paused || '일시정지' : COPY.toast?.resumed || '다시 시작', 1800);
   updateSessionUI();
@@ -559,8 +662,11 @@ function togglePause() {
 
 function finishSession() {
   if (!session) return null;
-  clearInterval(sessionTimer);
+  clearTimeout(sessionTimer);
   sessionTimer = null;
+  clearInterval(uiTimer);
+  uiTimer = null;
+  blackout.disarm();
   const result = session.end();
   session = null;
   motion?.stop();
@@ -681,7 +787,7 @@ function goHome() {
 }
 
 on('btn-start', 'click', () => {
-  settings = loadSettings();
+  settings = withPower(loadSettings());
   renderModeScreen();
   show('screen-mode');
 });
@@ -694,23 +800,31 @@ on('btn-mode-back', 'click', goHome);
 
 $$('#screen-mode [data-mode]').forEach((b) =>
   b.addEventListener('click', () => {
-    settings = saveSettings({ mode: b.dataset.mode });
+    settings = withPower(saveSettings({ mode: b.dataset.mode }));
     document.body.dataset.mode = settings.mode;
     renderModeScreen();
   }),
 );
 $$('#screen-mode [data-strict]').forEach((b) =>
   b.addEventListener('click', () => {
-    settings = saveSettings({ strict: b.dataset.strict });
+    settings = withPower(saveSettings({ strict: b.dataset.strict }));
+    renderModeScreen();
+  }),
+);
+$$('#screen-mode [data-power]').forEach((b) =>
+  b.addEventListener('click', () => {
+    settings = withPower(saveSettings({ power: b.dataset.power }));
+    thermalSaver = false;
+    applyPowerProfile();
     renderModeScreen();
   }),
 );
 on('input-goal', 'change', () => {
-  settings = saveSettings({ goalMin: readGoal() });
+  settings = withPower(saveSettings({ goalMin: readGoal() }));
   renderModeScreen();
 });
 on('btn-mode-next', 'click', () => {
-  settings = saveSettings({ goalMin: readGoal() });
+  settings = withPower(saveSettings({ goalMin: readGoal() }));
   enterSetup();
 });
 
