@@ -412,6 +412,7 @@ export class FaceWatcher {
     this.perf.add('sample', performance.now() - t0);
     obs.brightness = frame.brightness;
     obs.motion = frame.motion;
+    obs.drift = frame.drift;
     if (frame.motion > FALLBACK_MOTION_THRESHOLD) this.lastMotionAt = now;
     const changed = frame.motion > MOTION_TRIGGER || frame.drift > DRIFT_TRIGGER;
     if (changed) this.lastChangeAt = now;
@@ -490,6 +491,12 @@ export class FaceWatcher {
       detector: !!this.detector,
       landmarker: !!this.landmarker,
       nextDelayMs: this.nextDelay(),
+      last: this.lastObs && {
+        tier: this.lastObs.tier,
+        motion: Math.round(this.lastObs.motion * 100) / 100,
+        drift: Number.isFinite(this.lastObs.drift) ? Math.round(this.lastObs.drift * 100) / 100 : null,
+        face: this.lastObs.facePresent,
+      },
       ...this.perf.snapshot(),
     };
   }

@@ -94,6 +94,19 @@
         </button>
       </div>
 
+      <h2 class="section-title">배터리</h2>
+      <div class="strict-list" role="group" aria-label="전원 모드">
+        <button class="strict selected" type="button" data-power="auto">
+          <span class="strict-text"><strong>자동</strong><small>배터리가 30% 아래면 알아서 아껴요</small></span>
+        </button>
+        <button class="strict" type="button" data-power="saver">
+          <span class="strict-text"><strong>절전</strong><small>더 드문드문 봐요. 오래 켜 둘 때</small></span>
+        </button>
+        <button class="strict" type="button" data-power="accurate">
+          <span class="strict-text"><strong>정확</strong><small>자주 봐요. 배터리를 더 써요</small></span>
+        </button>
+      </div>
+
       <h2 class="section-title"><label for="input-goal">오늘 목표</label></h2>
       <div class="goal-field">
         <input id="input-goal" type="number" inputmode="numeric" min="5" max="720" step="5" value="60" aria-describedby="goal-unit">
@@ -213,7 +226,7 @@
         <div class="block-head">
           <h2 class="section-title" id="flow-title">시간의 흐름</h2>
           <span class="legend" aria-hidden="true">
-            <span><i data-state="focus"></i>집중</span><span><i data-state="away"></i>비움</span><span><i data-state="drowsy"></i>졸음</span><span><i data-state="phone"></i>휴대폰</span>
+            <span><i data-state="focus"></i>집중</span><span class="only-study"><i data-state="away"></i>비움</span><span class="only-study"><i data-state="drowsy"></i>졸음</span><span class="only-study"><i data-state="phone"></i>휴대폰</span><span class="only-practice"><i data-state="idle"></i>소리 없음</span>
           </span>
         </div>
         <div class="timeline" id="report-timeline"></div>
@@ -264,12 +277,12 @@
     </div>
   </div>
 
-  <!-- Shared brand mark: an open eye with a highlighted iris -->
+  <!-- Shared brand mark: an open eye whose lower lid is a highlighter stroke -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="mark" viewBox="0 0 64 64">
-      <path d="M6 32C15 19 49 19 58 32 49 45 15 45 6 32z" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linejoin="round"/>
-      <circle cx="32" cy="32" r="9" style="fill: var(--mark-iris, currentColor)"/>
-      <circle cx="32" cy="32" r="3.6" fill="currentColor"/>
+      <path d="M8 37.5C15 42.5 49 42.5 56 37.5" fill="none" stroke-width="6.5" style="stroke: var(--mark-iris, currentColor)"/>
+      <path d="M8 32.5C17 20 47 20 56 32.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="32" cy="33" r="7.5" fill="currentColor"/>
     </symbol>
   </svg>
 </body>

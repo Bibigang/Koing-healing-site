@@ -619,6 +619,168 @@ function sessionTick() {
   if (!blackout.active) updateSessionUI();
 }
 
+/* ------------------------------------------------------------------ */
+/* "Screen off" substitute + debug line                                */
+/* ------------------------------------------------------------------ */
+// The OS screen must stay on (a locked screen stops the camera), so after 30s
+// without a touch we show pure black (OLED pixels off) with one tiny dim line,
+// hide the camera preview and pause CSS animations so the compositor can idle.
+// Any tap wakes it. Built in JS so it needs no markup.
+const blackout = {
+  active: false,
+  node: null,
+  timer: null,
+  paused: [],
+  lastText: '',
+  armed: false,
+  _onAny: null,
+  arm() {
+    this.armed = true;
+    if (!this._onAny) {
+      this._onAny = (e) => {
+        if (this.armed && !this.active) this.kick();
+        else if (this.active && e.type === 'keydown') {
+          this.wake();
+          this.kick();
+        }
+      };
+      ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, this._onAny, { passive: true, capture: true }));
+    }
+    this.kick();
+  },
+  disarm() {
+    this.armed = false;
+    clearTimeout(this.timer);
+    this.wake();
+  },
+  /** restart the idle countdown */
+  kick() {
+    clearTimeout(this.timer);
+    if (!this.armed) return;
+    this.timer = setTimeout(() => this.enter(), BLACKOUT_IDLE_MS);
+  },
+  enabled() {
+    const P = POWER_PROFILES[powerProfile] || POWER_PROFILES.balanced;
+    return P.blackout && !DEBUG && currentScreen === 'screen-session' && !el('alert-overlay')?.classList.contains('show');
+  },
+  enter() {
+    if (!this.armed || this.active || !session) return;
+    if (!this.enabled()) {
+      this.kick();
+      return;
+    }
+    if (!this.node) {
+      const n = document.createElement('div');
+      n.id = 'jkb-blackout';
+      n.setAttribute('role', 'button');
+      n.setAttribute('aria-label', '화면 켜기');
+      n.style.cssText =
+        'position:fixed;inset:0;z-index:2147483000;background:#000;cursor:pointer;' +
+        'touch-action:manipulation;-webkit-tap-highlight-color:transparent;';
+      const t = document.createElement('span');
+      t.style.cssText =
+        'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);' +
+        'font:500 13px/1 system-ui,sans-serif;color:#2e2e2e;letter-spacing:.04em;white-space:nowrap;';
+      n.appendChild(t);
+      // wake on click (not pointerdown) so the same tap can't land on a button underneath
+      n.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.wake();
+        this.kick();
+      });
+      document.body.appendChild(n);
+      this.node = n;
+    }
+    this.active = true;
+    this.lastText = '';
+    this.node.hidden = false;
+    this.node.style.display = 'block';
+    const v = el('session-video');
+    if (v) v.style.visibility = 'hidden';
+    try {
+      this.paused = document.getAnimations().filter((a) => a.playState === 'running');
+      this.paused.forEach((a) => a.pause());
+    } catch {
+      this.paused = [];
+    }
+    if (session) this.render(session.snapshot());
+  },
+  wake() {
+    if (!this.active) return;
+    this.active = false;
+    if (this.node) this.node.style.display = 'none';
+    const v = el('session-video');
+    if (v) v.style.visibility = '';
+    this.paused.forEach((a) => {
+      try {
+        a.play();
+      } catch {
+        /* ignore */
+      }
+    });
+    this.paused = [];
+    updateSessionUI();
+  },
+  /** tiny dim "42분 · 집중" — repainted only when the minute or state changes */
+  render(snap) {
+    if (!this.node) return;
+    const label = COPY.stateLabel?.[snap.state] || snap.state;
+    const text = `${formatDuration(snap.focusMs)} · ${label}`;
+    if (text === this.lastText) return;
+    this.lastText = text;
+    const t = this.node.firstChild;
+    t.textContent = text;
+    // nudge position a little each update so no pixel stays lit for hours (OLED)
+    const dx = Math.round((Math.random() - 0.5) * 120);
+    const dy = Math.round((Math.random() - 0.5) * 200);
+    t.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+  },
+};
+
+let debugNode = null;
+function setupDebugLine() {
+  if (!DEBUG || debugNode) return;
+  debugNode = document.createElement('div');
+  debugNode.id = 'jkb-debug';
+  debugNode.style.cssText =
+    'position:absolute;left:8px;right:8px;bottom:4px;z-index:5;font:10px/1.3 ui-monospace,monospace;' +
+    'color:#7a7a7a;pointer-events:none;white-space:pre-wrap;';
+  el('screen-session')?.appendChild(debugNode);
+}
+function updateDebugLine() {
+  if (!debugNode) return;
+  const p = perfInfo();
+  const f = p.vision;
+  const b = p.battery;
+  const bat = b.supported ? `${Math.round(b.level * 100)}%${b.charging ? '⚡' : ''}` : 'n/a';
+  debugNode.textContent = f
+    ? `${p.profile}${p.thermalSaver ? '(hot)' : ''} ${f.mode} next ${f.nextDelayMs}ms | inf/min ${f.inferencesPerMin} ` +
+      `det ${f.perMin.detector || 0}×${f.avgMs.detector ?? '-'}ms lm ${f.perMin.landmarker || 0}×${f.avgMs.landmarker ?? '-'}ms ` +
+      `px ${f.perMin.sample || 0}×${f.avgMs.sample ?? '-'}ms | bat ${bat}`
+    : `${p.profile} ${settings.mode} tick ${nextTickDelay()}ms | bat ${bat}`;
+}
+
+function perfInfo() {
+  const track = stream?.getVideoTracks?.()[0];
+  let capture = null;
+  try {
+    const st = track?.getSettings?.();
+    if (st) capture = { width: st.width, height: st.height, frameRate: st.frameRate };
+  } catch {
+    /* ignore */
+  }
+  return {
+    setting: settings.power,
+    profile: powerProfile,
+    thermalSaver,
+    battery: { ...battery.state },
+    capture,
+    blackout: blackout.active,
+    vision: face ? face.perfSnapshot() : null,
+  };
+}
+
 function renderState(state) {
   const badge = el('session-state');
   if (!badge) return;
@@ -879,4 +1041,9 @@ window.__jkb = {
     return lastResult;
   },
   demo: DEMO,
+  /** perf meter: model inferences/min, avg ms per tier, profile, capture settings */
+  get perf() {
+    return perfInfo();
+  },
+  blackout,
 };
