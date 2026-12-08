@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Давай">
+  <title>Давай! 러시아어 하루</title>
+  <meta name="claude:search" content="러시아어 일상회화를 연습하는 휴대폰용 학습 게임. 지하철 노선도처럼 그려진 하루(카페, 길 묻기, 첫 만남, 가게, 약속, 저녁)를 따라가며 표현 카드로 듣고 익히고, 상대와 대화하며 대답을 고르거나 단어를 조립하고, 간격 반복으로 복습한다. 언어 학습 앱, 회화 퀴즈, 플래시카드 게임과 비슷하다.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="preload" href="fonts/gamdasal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Sans:wght@400;700&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- MAP ------------------------------------------------------------ -->
+  <section class="screen active" id="screen-map">
+    <header class="map-head">
+      <div>
+        <p class="brand ru">Дава́й!</p>
+        <h1>러시아어로 보내는 하루</h1>
+      </div>
+      <button class="icon-btn" id="btn-settings" type="button" aria-label="설정">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      </button>
+    </header>
+
+    <dl class="stats">
+      <div><dt>연속</dt><dd><span id="stat-streak">0</span>일</dd></div>
+      <div><dt>입에 붙은 표현</dt><dd><span id="stat-known">0</span>개</dd></div>
+      <div><dt>경험치</dt><dd id="stat-xp">0</dd></div>
+    </dl>
+
+    <button class="review-banner" id="btn-review" type="button" hidden>
+      <span class="review-count" id="review-count">0</span>
+      <span class="review-text"><strong>오늘 복습할 표현</strong><small>잊기 직전에 한 번 더 보면 오래 남아요</small></span>
+    </button>
+
+    <ol class="line" id="line" aria-label="하루 노선도"></ol>
+
+    <p class="foot-note" id="voice-note" hidden>이 기기에 러시아어 음성이 없어서 소리가 안 날 수 있어요. 휴대폰 설정 → 손쉬운 사용 / 텍스트 음성 변환에서 러시아어 음성을 추가해 주세요.</p>
+  </section>
+
+  <!-- LEARN ---------------------------------------------------------- -->
+  <section class="screen" id="screen-learn">
+    <header class="bar">
+      <button class="icon-btn back" type="button" data-go="map" aria-label="노선도로">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="bar-title"><span class="ru" id="learn-station"></span><small id="learn-sub">표현 익히기</small></div>
+      <span class="bar-count" id="learn-count">1 / 7</span>
+    </header>
+
+    <article class="card" id="learn-card">
+      <button class="play big" id="learn-play" type="button" aria-label="듣기">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9v6h4l5 4V5L9 9H5z"/><path d="M17 8.5a5 5 0 010 7"/></svg>
+      </button>
+      <p class="card-ru ru" id="learn-ru"></p>
+      <p class="card-pr pron" id="learn-pr"></p>
+      <p class="card-ko" id="learn-ko"></p>
+      <button class="slow-btn" id="learn-slow" type="button">천천히 듣기</button>
+    </article>
+
+    <div class="screen-foot two">
+      <button class="btn ghost" id="learn-prev" type="button">이전</button>
+      <button class="btn" id="learn-next" type="button">다음</button>
+    </div>
+  </section>
+
+  <!-- TALK ----------------------------------------------------------- -->
+  <section class="screen" id="screen-talk">
+    <header class="bar">
+      <button class="icon-btn back" type="button" data-go="map" aria-label="노선도로">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="bar-title"><span class="ru" id="talk-npc"></span><small id="talk-npc-ko"></small></div>
+      <div class="dots" id="talk-dots" aria-hidden="true"></div>
+    </header>
+
+    <div class="chat" id="chat" aria-live="polite"></div>
+
+    <div class="answer" id="answer">
+      <div class="answer-head">
+        <p class="answer-prompt" id="answer-prompt">어떻게 대답할까요?</p>
+        <button class="hint-btn" id="btn-hint" type="button">힌트</button>
+      </div>
+      <div class="answer-body" id="answer-body"></div>
+    </div>
+  </section>
+
+  <!-- RESULT --------------------------------------------------------- -->
+  <section class="screen" id="screen-result">
+    <div class="result">
+      <p class="result-station ru" id="result-station"></p>
+      <div class="result-stars" id="result-stars" aria-label="별"></div>
+      <h2 id="result-title">역 도착!</h2>
+      <p class="result-msg" id="result-msg"></p>
+      <ul class="result-list" id="result-list"></ul>
+    </div>
+    <div class="screen-foot two">
+      <button class="btn ghost" id="result-again" type="button">한 번 더</button>
+      <button class="btn" id="result-next" type="button">다음 역으로</button>
+    </div>
+  </section>
+
+  <!-- REVIEW --------------------------------------------------------- -->
+  <section class="screen" id="screen-review">
+    <header class="bar">
+      <button class="icon-btn back" type="button" data-go="map" aria-label="노선도로">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="bar-title"><span>오늘의 복습</span><small id="review-sub"></small></div>
+      <span class="bar-count" id="review-progress"></span>
+    </header>
+    <div class="quiz" id="quiz"></div>
+  </section>
+
+  <!-- SETTINGS SHEET ---------------------------------------------------- -->
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet-panel" role="dialog" aria-labelledby="sheet-title">
+      <h2 id="sheet-title">설정</h2>
+      <label class="toggle"><span>한글 발음 보여주기<small>익숙해지면 끄고 키릴 문자만 읽어 보세요</small></span><input type="checkbox" id="set-pron"></label>
+      <label class="toggle"><span>뜻(한국어) 보여주기</span><input type="checkbox" id="set-ko"></label>
+      <label class="toggle"><span>상대 대사 글자 보여주기<small>끄면 듣기만으로 대화해요 (어려움)</small></span><input type="checkbox" id="set-ru"></label>
+      <div class="rate">
+        <span>말하기 속도</span>
+        <div class="seg-ctl" role="group" aria-label="말하기 속도">
+          <button type="button" data-rate="0.7">느리게</button>
+          <button type="button" data-rate="0.9">보통</button>
+          <button type="button" data-rate="1">빠르게</button>
+        </div>
+      </div>
+      <button class="link-danger" id="btn-reset" type="button">기록 모두 지우기</button>
+      <button class="btn" id="btn-sheet-close" type="button">닫기</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+// data.js — stations (scenes of one day) and their phrases.
+// Stress is written with an apostrophe after the stressed vowel (Приве'т) and
+// turned into a combining acute accent (U+0301) at load time.
+// pr = Korean pronunciation guide (approximate, follows vowel reduction).
+
+const A = (s) => s.replace(/'/g, "́");
+
+const RAW = [
+  {
+    id: "cafe",
+    time: "08:30",
+    ru: "Кафе'",
+    ko: "아침 카페",
+    color: "#d1495b",
+    npc: { name: "Ната'ша", ko: "바리스타 나타샤" },
+    phrases: [
+      { id: "cafe-coffee", ru: "Мо'жно ко'фе, пожа'луйста?", ko: "커피 주세요.", pr: "모쥐나 꼬폐, 빠좔루스따?" },
+      { id: "cafe-milk", ru: "С молоко'м.", ko: "우유 넣어서요.", pr: "스 말라꼼." },
+      { id: "cafe-nosugar", ru: "Без са'хара.", ko: "설탕은 빼 주세요.", pr: "볘스 사하라." },
+      { id: "cafe-here", ru: "Здесь.", ko: "여기서 먹을게요.", pr: "즈졔시." },
+      { id: "cafe-togo", ru: "С собо'й.", ko: "가져갈게요.", pr: "스 사보이." },
+      { id: "cafe-card", ru: "Мо'жно ка'ртой?", ko: "카드 돼요?", pr: "모쥐나 까르따이?" },
+      { id: "cafe-thanks", ru: "Спаси'бо!", ko: "고마워요!", pr: "스빠시바!" },
+    ],
+    dialog: [
+      { npc: "До'брое у'тро! Что вы бу'дете?", ko: "좋은 아침이에요! 뭐 드릴까요?", reply: "cafe-coffee" },
+      { npc: "Вам с молоко'м?", ko: "우유 넣어 드릴까요?", reply: "cafe-milk" },
+      { npc: "А са'хар?", ko: "설탕은요?", reply: "cafe-nosugar" },
+      { npc: "Здесь и'ли с собо'й?", ko: "드시고 가세요, 가져가세요?", reply: "cafe-togo" },
+      { npc: "Две'сти рубле'й.", ko: "200루블이에요.", reply: "cafe-card" },
+      { npc: "Коне'чно. Вот ваш ко'фе!", ko: "물론이죠. 커피 나왔어요!", reply: "cafe-thanks" },
+    ],
+    outro: { ru: "Хоро'шего дня!", ko: "좋은 하루 보내세요!" },
+  },
+  {
+    id: "metro",
+    time: "09:10",
+    ru: "Метро'",
+    ko: "길 묻기",
+    color: "#2e86ab",
+    npc: { name: "Серге'й", ko: "지나가던 세르게이" },
+    phrases: [
+      { id: "metro-excuse", ru: "Извини'те!", ko: "실례합니다!", pr: "이즈비니쩨!" },
+      { id: "metro-where", ru: "Где метро'?", ko: "지하철역이 어디예요?", pr: "그졔 미뜨로?" },
+      { id: "metro-repeat", ru: "Повтори'те, пожа'луйста.", ko: "다시 말해 주세요.", pr: "빠프따리쩨, 빠좔루스따." },
+      { id: "metro-slow", ru: "Говори'те ме'дленнее, пожа'луйста.", ko: "천천히 말해 주세요.", pr: "가바리쩨 메들리녜예, 빠좔루스따." },
+      { id: "metro-dontget", ru: "Я не понима'ю.", ko: "이해를 못 했어요.", pr: "야 니 빠니마유." },
+      { id: "metro-far", ru: "Э'то далеко'?", ko: "멀어요?", pr: "에따 달리꼬?" },
+      { id: "metro-bigthanks", ru: "Большо'е спаси'бо!", ko: "정말 고마워요!", pr: "발쇼예 스빠시바!" },
+    ],
+    dialog: [
+      { npc: "Вам помо'чь?", ko: "도와드릴까요?", reply: "metro-where" },
+      { npc: "Иди'те пря'мо, пото'м напра'во.", ko: "쭉 가다가 오른쪽으로 가세요.", reply: "metro-slow" },
+      { npc: "Пря'мо... и напра'во.", ko: "쭉… 그리고 오른쪽.", reply: "metro-far" },
+      { npc: "Нет, пять мину'т пешко'м.", ko: "아니요, 걸어서 5분이에요.", reply: "metro-bigthanks" },
+    ],
+    outro: { ru: "Не' за что!", ko: "천만에요!" },
+  },
+  {
+    id: "meet",
+    time: "10:00",
+    ru: "Знако'мство",
+    ko: "첫 만남",
+    color: "#3f8f4f",
+    npc: { name: "Анто'н", ko: "새 친구 안톤" },
+    phrases: [
+      { id: "meet-hi", ru: "Приве'т!", ko: "안녕!", pr: "쁘리볫!" },
+      { id: "meet-hello", ru: "Здра'вствуйте!", ko: "안녕하세요!", pr: "즈드라스뜨부이쩨!" },
+      { id: "meet-name", ru: "Меня' зову'т Ми'на.", ko: "내 이름은 미나야.", pr: "미냐 자붓 미나." },
+      { id: "meet-nice", ru: "О'чень прия'тно!", ko: "만나서 반가워!", pr: "오친 쁘리야뜨나!" },
+      { id: "meet-korea", ru: "Я из Коре'и.", ko: "나는 한국에서 왔어.", pr: "야 이스 까례이." },
+      { id: "meet-little", ru: "Немно'го.", ko: "조금.", pr: "니므노가." },
+      { id: "meet-learn", ru: "Я учу' ру'сский язы'к.", ko: "러시아어 배우는 중이야.", pr: "야 우추 루스끼 이즥." },
+    ],
+    dialog: [
+      { npc: "Приве'т!", ko: "안녕!", reply: "meet-hi" },
+      { npc: "Как тебя' зову'т?", ko: "이름이 뭐야?", reply: "meet-name" },
+      { npc: "А меня' — Анто'н. О'чень прия'тно!", ko: "나는 안톤이야. 반가워!", reply: "meet-nice" },
+      { npc: "Отку'да ты?", ko: "어디서 왔어?", reply: "meet-korea" },
+      { npc: "Ты говори'шь по-ру'сски?", ko: "러시아어 할 줄 알아?", reply: "meet-little" },
+      { npc: "Пра'вда? Ты хорошо' говори'шь!", ko: "진짜? 잘하는데!", reply: "meet-learn" },
+    ],
+    outro: { ru: "Молоде'ц!", ko: "대단하다!" },
+  },
+  {
+    id: "shop",
+    time: "13:00",
+    ru: "Магази'н",
+    ko: "동네 가게",
+    color: "#c98b00",
+    npc: { name: "О'льга", ko: "가게 주인 올가" },
+    phrases: [
+      { id: "shop-water", ru: "У вас есть вода'?", ko: "물 있어요?", pr: "우 바스 예스찌 바다?" },
+      { id: "shop-bread", ru: "Да'йте, пожа'луйста, хлеб.", ko: "빵 주세요.", pr: "다이쩨, 빠좔루스따, 흘롑." },
+      { id: "shop-price", ru: "Ско'лько э'то сто'ит?", ko: "이거 얼마예요?", pr: "스꼴까 에따 스또잇?" },
+      { id: "shop-expensive", ru: "Э'то до'рого.", ko: "비싸네요.", pr: "에따 도라가." },
+      { id: "shop-bag", ru: "Мо'жно паке'т?", ko: "봉투 주실 수 있어요?", pr: "모쥐나 빠꼣?" },
+      { id: "shop-thatsall", ru: "Всё, спаси'бо.", ko: "그게 다예요, 감사합니다.", pr: "프쇼, 스빠시바." },
+    ],
+    dialog: [
+      { npc: "Здра'вствуйте! Что вам?", ko: "어서 오세요! 뭐 드릴까요?", reply: "shop-water" },
+      { npc: "Есть. Ещё что'-нибудь?", ko: "있어요. 다른 건요?", reply: "shop-bread" },
+      { npc: "Вот, пожа'луйста.", ko: "여기요.", reply: "shop-price" },
+      { npc: "Сто два'дцать рубле'й.", ko: "120루블이에요.", reply: "shop-bag" },
+      { npc: "Паке'т — пять рубле'й. Ещё что'-нибудь?", ko: "봉투는 5루블이에요. 더 필요한 건요?", reply: "shop-thatsall" },
+    ],
+    outro: { ru: "Всего' до'брого!", ko: "좋은 하루 되세요!" },
+  },
+  {
+    id: "plan",
+    time: "18:00",
+    ru: "Встре'ча",
+    ko: "친구와 약속",
+    color: "#7b4fb0",
+    npc: { name: "Анто'н", ko: "친구 안톤" },
+    phrases: [
+      { id: "plan-meet", ru: "Дава'й встре'тимся!", ko: "우리 만나자!", pr: "다바이 프스뜨례찜샤!" },
+      { id: "plan-where", ru: "В кафе' у метро'.", ko: "지하철역 옆 카페에서.", pr: "프 까폐 우 미뜨로." },
+      { id: "plan-seven", ru: "В семь часо'в.", ko: "7시에.", pr: "프 솀 치소프." },
+      { id: "plan-deal", ru: "Хорошо', договори'лись!", ko: "좋아, 그렇게 하자!", pr: "하라쇼, 다가바릴리시!" },
+      { id: "plan-late", ru: "Я опа'здываю.", ko: "나 좀 늦어.", pr: "야 아빠즈듸바유." },
+      { id: "plan-bye", ru: "Пока'!", ko: "안녕! (헤어질 때)", pr: "빠까!" },
+    ],
+    dialog: [
+      { npc: "Слу'шай, я за'втра свобо'ден.", ko: "있잖아, 나 내일 한가해.", reply: "plan-meet" },
+      { npc: "Дава'й! А где?", ko: "좋아! 어디서?", reply: "plan-where" },
+      { npc: "Отли'чно. Во ско'лько?", ko: "좋다. 몇 시에?", reply: "plan-seven" },
+      { npc: "В семь? Отли'чно.", ko: "7시? 좋아.", reply: "plan-deal" },
+      { npc: "До за'втра!", ko: "내일 봐!", reply: "plan-bye" },
+    ],
+    outro: { ru: "Пока'-пока'!", ko: "안녕~!" },
+  },
+  {
+    id: "night",
+    time: "23:00",
+    ru: "Ве'чер",
+    ko: "하루 마무리",
+    color: "#1d3557",
+    npc: { name: "Анто'н", ko: "친구 안톤 (메신저)" },
+    phrases: [
+      { id: "night-how", ru: "Как дела'?", ko: "잘 지내? / 어때?", pr: "깍 질라?" },
+      { id: "night-good", ru: "Хорошо', а у тебя'?", ko: "좋아, 너는?", pr: "하라쇼, 아 우 찌뱌?" },
+      { id: "night-ok", ru: "Норма'льно.", ko: "그럭저럭.", pr: "나르말나." },
+      { id: "night-tired", ru: "Я уста'ла.", ko: "나 피곤해. (남자는 Я уста'л.)", pr: "야 우스딸라." },
+      { id: "night-hungry", ru: "Я хочу' есть.", ko: "배고파.", pr: "야 하추 예스찌." },
+      { id: "night-gn", ru: "Споко'йной но'чи!", ko: "잘 자!", pr: "스빠꼬이너이 노치!" },
+    ],
+    dialog: [
+      { npc: "Приве'т! Как дела'?", ko: "안녕! 오늘 어땠어?", reply: "night-good" },
+      { npc: "То'же хорошо'. Ты уста'ла?", ko: "나도 좋아. 피곤해?", reply: "night-tired" },
+      { npc: "Ты уже' пое'ла?", ko: "밥은 먹었어?", reply: "night-hungry" },
+      { npc: "Тогда' пое'шь и ложи'сь спать. Споко'йной но'чи!", ko: "그럼 밥 먹고 자. 잘 자!", reply: "night-gn" },
+    ],
+    outro: { ru: "Сла'дких снов!", ko: "좋은 꿈 꿔!" },
+  },
+];
+
+export const STATIONS = RAW.map((s) => ({
+  ...s,
+  ru: A(s.ru),
+  npc: { ...s.npc, name: A(s.npc.name) },
+  phrases: s.phrases.map((p) => ({ ...p, ru: A(p.ru), ko: A(p.ko), station: s.id })),
+  dialog: s.dialog.map((d) => ({ ...d, npc: A(d.npc) })),
+  outro: { ru: A(s.outro.ru), ko: s.outro.ko },
+}));
+
+export const PHRASES = Object.fromEntries(STATIONS.flatMap((s) => s.phrases).map((p) => [p.id, p]));
