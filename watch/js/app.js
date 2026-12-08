@@ -28,7 +28,7 @@ const EVENT_LABEL = {
   away: '자리 이탈',
   drowsy: '졸음',
   phone: '폰 사용',
-  leftApp: '다른 앱 이동',
+  leftApp: '화면 떠남 (쉼 처리)',
   idle: '소리 없음',
   paused: '쉬는 시간',
 };

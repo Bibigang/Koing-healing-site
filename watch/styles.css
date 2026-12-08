@@ -1,3 +1,14 @@
+/* 감다살체 (Gamdasal) — NanumGothic derivative, SIL OFL 1.1. Subset to KS X 1001 Hangul + ASCII + app copy;
+   colon narrowed from full-width (600) to 240 units for time readouts. */
+@font-face {
+  font-family: "Gamdasal";
+  src: url("fonts/gamdasal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  size-adjust: 112%; /* narrow face: bring its apparent size in line with the type scale */
+}
+
 /* ==========================================================================
    지켜봄 — "planner and the night watcher"
    Daytime: a study-planner page. Blue-black pen on cool notebook paper, and
@@ -45,8 +56,8 @@
   --r-ctl:  14px;
   --r-pill: 999px;
 
-  --f-ui:   "IBM Plex Sans KR", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
-  --f-time: "Hahmlet", "Noto Serif KR", "AppleMyungjo", "Nanum Myeongjo", "Batang", serif;
+  --f-ui:   "Gamdasal", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  --f-time: var(--f-ui);
 
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -594,6 +605,7 @@ body:not([data-mode="practice"]) .placement .only-practice { display: none; }
 .legend i { width: 9px; height: 9px; border-radius: 2px; background: var(--seg-c); }
 .legend i[data-state="idle"] { background: var(--cell); box-shadow: inset 0 -3px 0 var(--st-idle); }
 .legend i[data-state="focus"] { background: var(--hl); box-shadow: inset 0 0 0 1px var(--hl-deep); }
+.legend i[data-state="paused"] { background: repeating-linear-gradient(135deg, var(--st-paused) 0 1.5px, var(--paper) 1.5px 3.5px); box-shadow: inset 0 0 0 1px var(--st-paused); }
 
 .timeline {
   display: flex; gap: 2px;
@@ -641,7 +653,7 @@ body:not([data-mode="practice"]) .placement .only-practice { display: none; }
 .events li[data-type="drowsy"]   { --c: var(--st-drowsy); }
 .events li[data-type="phone"]    { --c: var(--st-phone); }
 .events li[data-type="leftApp"],
-.events li[data-type="leftapp"]  { --c: var(--st-phone); }
+.events li[data-type="leftapp"]  { --c: var(--st-paused); }
 .events li[data-type="focus"]    { --c: var(--st-focus); }
 .events li[data-type="idle"]     { --c: var(--st-idle); }
 .events li[data-type="paused"]   { --c: var(--st-paused); }

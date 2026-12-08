@@ -1,5 +1,5 @@
 // sw.js — cache-first app shell for 지켜봄. Bump VERSION to invalidate.
-const VERSION = 'jkb-v2';
+const VERSION = 'jkb-v3';
 const SHELL_CACHE = `${VERSION}-shell`;
 const RUNTIME_CACHE = `${VERSION}-runtime`;
 const SHELL = [
@@ -8,6 +8,7 @@ const SHELL = [
   './styles.css',
   './manifest.webmanifest',
   './icons/icon.svg',
+  './fonts/gamdasal.woff2',
   './js/app.js',
   './js/copy.js',
   './js/store.js',

@@ -94,3 +94,10 @@ Tap targets are at least 44px, and primary buttons are 56–60px. Focus rings ar
 
 ## Note for the planner
 `js/copy.js` still uses emoji in some alerts and report messages (👀 📵 ✨ 😊). On the black session screen and the alert field, these render as bright color glyphs. Consider removing them.
+
+## 2026-12 서체 변경: 감다살체
+- 사용자 지정 서체 **감다살체**(Gamdasal, 나눔고딕 기반, SIL OFL 1.1)로 UI·시간 표기 모두 통일. 기존 IBM Plex Sans KR / Hahmlet(Google Fonts) 로딩 제거.
+- 원본 TTF 6.8MB → KS X 1001 한글 2,350자 + ASCII + 앱 문구로 서브셋한 WOFF2 148KB (`fonts/gamdasal.woff2`). 라이선스 name 레코드 유지.
+- 원본 콜론이 전각 폭(600)이라 "08 : 56"처럼 벌어져 보여 240 폭으로 좁혀 가운데 정렬.
+- 폭이 좁은 서체라 `size-adjust: 112%`로 체감 크기 보정. 단일 굵기(400)만 있어 제목의 굵기는 브라우저 합성 볼드.
+- 리포트 범례에 "쉼"(빗금) 추가, 앱 이탈 이벤트 색을 보라(휴대폰) → 회색(쉼)으로 통일.
